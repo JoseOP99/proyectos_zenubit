@@ -3,6 +3,13 @@
 ## Que es
 Aplicacion web de Zenubit. Repo: https://github.com/JoseOP99/proyectos_zenubit
 
+> **Leer primero [docs/CONTEXTO.md](docs/CONTEXTO.md)**: estado actual, que hay
+> en cada archivo y que falta. Este archivo cubre el stack y las convenciones.
+
+**El producto todavia no esta definido.** La infraestructura (app + base
+conectada) esta lista, pero el modelo de datos y las pantallas los define el
+equipo. No inventar tablas ni entidades: preguntar antes.
+
 ## Stack
 | Pieza | Eleccion |
 |---|---|
@@ -50,6 +57,10 @@ docs/CONTEXTO.md    bitacora: que hay hecho y que falta
 ```
 
 ## Base de datos
+Neon, organizacion **zenubit**, region `us-east-2`. Rama `production`, base
+`neondb`, rol `neondb_owner`, PostgreSQL 18.7. El compute escala a cero: la
+primera consulta tras inactividad tarda unos segundos mas.
+
 - `DATABASE_URL` → connection string **con pooler** (`-pooler` en el host). Lo usa la app.
 - `DATABASE_URL_UNPOOLED` → conexion **directa**. Lo usan las migraciones.
 - Ambas van en `.env.local` (ignorado por git) y en las env vars del proyecto de Vercel.
