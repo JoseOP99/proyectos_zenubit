@@ -6,9 +6,11 @@ Aplicacion web de Zenubit. Repo: https://github.com/JoseOP99/proyectos_zenubit
 > **Leer primero [docs/CONTEXTO.md](docs/CONTEXTO.md)**: estado actual, que hay
 > en cada archivo y que falta. Este archivo cubre el stack y las convenciones.
 
-**El producto todavia no esta definido.** La infraestructura (app + base
-conectada) esta lista, pero el modelo de datos y las pantallas los define el
-equipo. No inventar tablas ni entidades: preguntar antes.
+**Que es el producto:** cuatro aplicaciones de demostracion (barberia, gimnasio,
+panaderia, comida rapida) que el visitante prueba con un perfil temporal de 48h.
+El perfil vive en una cookie HttpOnly cuyo SHA-256 se guarda en Neon junto al
+estado JSONB de cada negocio. Las reglas y los datos de cada demo estan en
+`src/trial.ts`.
 
 ## Stack
 | Pieza | Eleccion |
@@ -45,12 +47,16 @@ Cosas que ya nos mordieron:
 src/
   app/              rutas (App Router)
     api/health/     GET /api/health -> prueba la conexion a Neon
+    api/trial/      GET/POST -> perfil de prueba (crear, modificar, reiniciar)
+    api/trial/cleanup/  GET -> purga de vencidos; lo llama el cron de Vercel
     layout.tsx
-    page.tsx
+    page.tsx        la demo completa
     globals.css
+  trial.ts          negocios, datos iniciales y reglas de negocio
   db/
     index.ts        cliente: exporta `getDb()` (Drizzle) y `getSql()` (query cruda)
-    schema.ts       tablas; de momento vacio, falta definir el modelo
+    schema.ts       esquema `zenubit_demo`: tablas `sessions` y `examples`
+    cleanup.ts      purgeExpired(): borra sesiones vencidas
 drizzle/            migraciones SQL generadas (no editar a mano)
 drizzle.config.ts   config de drizzle-kit
 docs/CONTEXTO.md    bitacora: que hay hecho y que falta
@@ -63,7 +69,11 @@ primera consulta tras inactividad tarda unos segundos mas.
 
 - `DATABASE_URL` → connection string **con pooler** (`-pooler` en el host). Lo usa la app.
 - `DATABASE_URL_UNPOOLED` → conexion **directa**. Lo usan las migraciones.
-- Ambas van en `.env.local` (ignorado por git) y en las env vars del proyecto de Vercel.
+- `CRON_SECRET` → protege `GET /api/trial/cleanup`. Vercel lo manda como
+  `Authorization: Bearer <valor>` al ejecutar el cron de `vercel.json`.
+  Sin esa variable la ruta responde 403 siempre.
+- `DEMO_MEMORY=1` → solo en local: guarda los perfiles en memoria, sin tocar Neon.
+- Todas van en `.env.local` (ignorado por git) y en las env vars del proyecto de Vercel.
 - Nunca commitear credenciales ni pegarlas en el chat: van directo a `.env.local`.
 
 Flujo de cambios en el esquema:

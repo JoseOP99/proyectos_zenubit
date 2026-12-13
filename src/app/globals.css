@@ -1,26 +1,114 @@
-@import "tailwindcss";
-
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+* { box-sizing:border-box }
+body,h1,h2,p { margin:0 }
+body { font:16px/1.45 "DM Sans","Segoe UI",Arial,sans-serif }
+.site {
+  --bg:#f7f8fc; --panel:white; --ink:#161927; --muted:#606578;
+  --line:#e2e4ed; --accent:#6146eb; --soft:#eeebff;
+  background:var(--bg); color:var(--ink); min-height:100vh;
 }
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+.dark {
+  color-scheme:dark;
+  --bg:#101118; --panel:#1c1d27; --ink:#fafaff; --muted:#b9bbcb;
+  --line:#343644; --soft:#332c56; --accent:#7156eb;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+a { text-decoration:none; color:inherit }
+button,input,select { font:inherit; color:inherit }
+button,.brand,.logo,footer,.banner span,.filters,.stepper,nav { display:flex; align-items:center; gap:9px }
+button {
+  border:none; cursor:pointer; background:var(--accent); color:white;
+  border-radius:12px; padding:12px 19px; font-size:15px; font-weight:600;
+  justify-content:center; transition:filter .18s,background .18s;
 }
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+button:hover { filter:brightness(.91) }
+button:disabled { opacity:.55; cursor:default }
+:focus-visible { outline:3px solid #957bff; outline-offset:4px }
+header { background:var(--panel); border-bottom:1px solid var(--line) }
+nav,main { width:min(1160px,90%); margin:auto }
+nav { height:80px; gap:16px }
+nav button:last-child { max-width:50%; overflow-wrap:anywhere }
+.logo { margin-right:auto; font-size:27px; font-weight:750; letter-spacing:-1.25px }
+.mark { object-fit:contain }
+.theme,.close { color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:50%; width:43px; height:43px; padding:0 }
+.theme:hover,.close:hover { background:var(--soft) }
+main { padding:46px 0 30px }
+.intro,.row { display:flex; align-items:center; justify-content:space-between; gap:16px }
+.intro { margin-bottom:30px; align-items:flex-end; flex-wrap:wrap }
+h1 { font-size:clamp(36px,4vw,54px); letter-spacing:-.055em; line-height:1.1; font-weight:730 }
+h1 span { color:var(--accent) }
+p,small,footer { color:var(--muted) }
+.intro p { margin-top:11px; font-size:17px }
+.filters { border:1px solid var(--line); border-radius:15px; background:var(--panel); padding:5px; gap:1px }
+.filters button { background:transparent; color:var(--muted); font-size:14px; padding:10px 16px; border-radius:10px }
+.filters button:hover { background:var(--soft) }
+.filters [aria-pressed=true],.filters [aria-pressed=true]:hover { background:var(--accent); color:white }
+.filters svg { width:16px; height:16px }
+.gallery,.columns { display:grid; grid-template-columns:1fr 1fr; gap:22px }
+.tile,.banner {
+  position:relative; color:white; overflow:hidden; isolation:isolate; background:#191921;
+  border-radius:24px; padding:28px 30px; display:flex; flex-direction:column;
+  align-items:flex-start; justify-content:space-between; min-height:clamp(250px,22vw,302px);
 }
+.photo,.tile:before { position:absolute; inset:0; z-index:-2; background-size:cover; background-position:center 45%; transition:transform .55s ease }
+.tile:before { content:""; z-index:-1; background:linear-gradient(0deg,#050609f7,rgba(5,6,9,.64) 25%,transparent 65%),linear-gradient(135deg,#0005,transparent 50%) }
+.tile:hover .photo,.tile:focus-visible .photo { transform:scale(1.055) }
+.brand,.arrow { background:#15151b66; border:1px solid #ffffff55; backdrop-filter:blur(15px); border-radius:30px }
+.brand { padding:8px 14px; font-size:14px; font-weight:600 }
+.arrow { position:absolute; right:28px; bottom:31px; width:48px; height:48px; display:grid; place-items:center; transition:.2s }
+.arrow svg { width:25px; height:25px }
+.tile:hover .arrow,.tile:focus-visible .arrow { background:white; color:#181824 }
+.tile div:last-of-type { padding-right:55px }
+.tile h2 { font-size:clamp(30px,3vw,39px); letter-spacing:-.04em; line-height:1.18 }
+.tile p,.banner p { color:#f2f2f6; margin-top:6px }
+footer { justify-content:center; font-size:14px; margin-top:30px; flex-wrap:wrap }
+.creator { flex-basis:100%; text-align:center }
+.creator strong { color:var(--ink) }
+.creator:hover strong { text-decoration:underline }
+footer svg { width:17px }
+footer small { font-size:13px }
+.back { display:inline-block; margin-bottom:20px; font-weight:600 }
+.gimnasio { --accent:#205640; font-family:"DM Sans","Segoe UI",sans-serif }
+.barberia { --accent:#805a22 }
+.panaderia { --accent:#a24926 }
+.comida-rapida { --accent:#c02f20 }
+.banner { background-size:cover; background-position:center 42%; min-height:220px; justify-content:center; margin-bottom:22px }
+.banner h1 { margin-top:12px }
+.barberia .banner h1,.panaderia .banner h1 { font:italic 64px Georgia,serif; color:#efcc87 }
+.comida-rapida .banner h1 { font-weight:900; text-transform:uppercase; font-style:italic }
+.box,dialog { padding:28px; border:1px solid var(--line); border-radius:21px; background:var(--panel); color:var(--ink); min-width:0; overflow-wrap:anywhere }
+.columns { align-items:start }
+h2 { letter-spacing:-.035em }
+dialog { width:min(440px,94%); margin:auto }
+dialog::backdrop { background:#09081c88; backdrop-filter:blur(6px) }
+.close { float:right; font-size:24px }
+dialog p,form>button,.box>button { margin-top:20px }
+input,select { background:var(--bg); display:block; padding:13px; border:1px solid var(--line); border-radius:10px; width:100%; margin-top:9px; font-size:16px; font-weight:400 }
+label { display:block; font-size:14px; font-weight:600; margin:18px 0 }
+.row,article { padding:16px 0; border-bottom:1px solid var(--line) }
+small,[role=status] { display:block; margin-top:5px }
+article p { margin-top:6px }
+article button { margin-top:12px; padding:9px 13px; font-size:14px }
+.stepper button { padding:6px; width:34px }
+.stepper button:last-of-type { order:1 }
+[role=alert] { color:var(--ink); padding:12px; background:var(--soft); margin-bottom:12px }
+@media(max-width:850px) {
+  .gallery,.columns { grid-template-columns:1fr }
+  .tile { min-height:265px }
+  .intro { gap:22px }
+}
+@media(max-width:600px) {
+  main { padding-top:30px }
+  nav { height:70px; gap:9px }
+  .logo { font-size:22px; gap:6px }
+  .mark { width:26px; height:25px }
+  nav button,.filters button { font-size:13px; padding:10px; gap:5px }
+  .theme { width:36px; height:36px }
+  .filters { width:100% }
+  .filters button { flex:1; padding:10px 6px }
+  .intro p,.tile p { font-size:15px }
+  .tile,.box,.banner { padding:20px; border-radius:18px }
+  .tile { min-height:240px }
+  .arrow { width:40px; height:40px; right:18px; bottom:24px }
+  .gallery { gap:16px }
+  footer { font-size:12px; text-align:center }
+}
+@media(prefers-reduced-motion:reduce) { * { transition:none!important } }

@@ -9,9 +9,7 @@ Ultima actualizacion: 2026-12-13
 
 ## 1. Resumen en una linea
 
-Aplicacion web de Zenubit en Next.js 16, con base Postgres en Neon, pensada para
-desplegarse en Vercel. **La infraestructura esta lista y verificada; el producto
-todavia no esta definido.**
+Zenubit reúne cuatro aplicaciones de demostración en Next.js 16, con perfiles temporales y almacenamiento compartido en Neon. El propietario gestiona el push con Claude y el despliegue en Vercel.
 
 - Repo: https://github.com/JoseOP99/proyectos_zenubit (rama `main`)
 - Local: `C:\Users\USUARIO\Desktop\proyectos_zenubit`
@@ -27,10 +25,9 @@ todavia no esta definido.**
 | App Next.js 16 (App Router, TS, Tailwind v4) | OK, corre con `npm run dev` |
 | `npm run build` | OK |
 | `npm run lint` | OK, sin avisos |
-| Conexion a Neon desde la app | **verificada** contra la base real |
-| Conexion directa (migraciones) | **verificada** |
-| Modelo de datos | **vacio a proposito** |
-| Interfaz | landing por defecto de Next.js, sin tocar |
+| Neon | Tablas y ejemplos creados desde SQL Editor. Escritura y limpieza comprobadas. El proceso local de Codex recibió EACCES al conectar directamente. |
+| Modelo de datos | Esquema zenubit_demo con sessions y examples |
+| Interfaz | Galería adaptable con filtros, tema claro y oscuro y cuatro demos |
 | Deploy en Vercel | **no conectado todavia** |
 
 ### Datos de la base (Neon)
@@ -52,15 +49,15 @@ todavia no esta definido.**
 ```
 src/
   app/
-    layout.tsx          layout raiz (sin tocar, viene de create-next-app)
-    page.tsx            landing por defecto -> ESTO SE REEMPLAZA
-    globals.css         estilos base de Tailwind v4
+    layout.tsx          idioma y metadatos
+    page.tsx            galería, perfiles y paneles por negocio
+    globals.css         temas, tarjetas y estilos adaptables
     api/health/route.ts GET /api/health: prueba la conexion a Neon
   db/
     index.ts            getSql() y getDb(). Inicializacion perezosa:
                         no falla el build si no hay credenciales
-    schema.ts           VACIO. Aca van las tablas (hay un ejemplo comentado)
-drizzle/                migraciones SQL generadas. No editar a mano
+    schema.ts           tablas de la demo
+drizzle/                migraciones iniciales repetibles con ejemplos
 drizzle.config.ts       config de drizzle-kit (usa la conexion directa)
 next.config.ts          cacheComponents y Tailwind v4 como loader de turbopack
 .env.local              credenciales reales. Ignorado por git
@@ -105,20 +102,16 @@ NODE_OPTIONS=--use-system-ca npm install <paquete>
 
 ## 5. Que falta
 
-### Lo primero: definir el producto
-Nada del modelo de datos ni de la interfaz se puede escribir antes de contestar:
-- Que gestiona exactamente la app
-- Quien la usa y si hace falta login
-- Que pantallas tiene
+### Producto y pruebas
 
-### Base de datos
-- [ ] Definir las tablas en `src/db/schema.ts`
-- [ ] Generar y aplicar la primera migracion
-
-### Aplicacion
-- [ ] Reemplazar `src/app/page.tsx` (landing por defecto de Next.js)
-- [ ] Layout base: navegacion, tipografia, paleta de Zenubit
-- [ ] Decidir autenticacion (Auth.js / Clerk / propia) si hace falta
+- La galería enlaza a /#gimnasio, /#barberia, /#panaderia y /#comida-rapida. Las dos primeras adaptan los flujos principales de gym-main y barberia_cenit-main a un negocio cada una. La administración multisede, finanzas, sorteos, tienda de Cénit y pagos reales quedan fuera de esta versión.
+- Fit Tuchín registra socios, vigencias y entradas. Barbería Zenubit reserva y cancela turnos de 45 minutos con Fernando, desde mañana hasta 30 días. Panes Zenubit descuenta existencias al registrar pedidos. Comida Rápida Zenubit mueve comandas de cocina a listo y entregado.
+- Editar marcas, productos, precios en COP y reglas en src/trial.ts. Los tres nombres de examples se convierten en tres registros iniciales por negocio al crear el perfil. El servidor calcula importes y valida inventario, horarios y transiciones.
+- POST y GET en src/app/api/trial/route.ts. Perfil por navegador mediante cookie HttpOnly con token aleatorio. Neon guarda su SHA-256, vencimiento, revisión y estado JSONB por negocio. Las escrituras comparan revisión para evitar sobrescribir otra pestaña. Un conflicto requiere recargar.
+- Vencimiento fijo de 48 horas y máximo de 50 filas por negocio incluyendo ejemplos. Al alcanzar el límite se bloquean nuevas altas. El usuario puede eliminar su perfil completo. El acceso caduca aunque la limpieza física siga pendiente.
+- En PowerShell, npm run dev usa Neon por defecto. Para pruebas aisladas, definir $env:DEMO_MEMORY='1' antes de npm run dev. Los datos en memoria se pierden al reiniciar y esta opción sólo funciona en desarrollo. Volver a Neon con Remove-Item Env:DEMO_MEMORY y reiniciar.
+- Se probaron en memoria las cuatro operaciones, perfiles independientes, conflicto de versión, reserva duplicada, inventario insuficiente y eliminación. Falta validar desde Next.js contra Neon en un entorno con acceso de red.
+- El 13 de diciembre se aplicó el DDL en SQL Editor de Neon, rama production. Se comprobaron tres ejemplos y se insertó y eliminó una sesión vencida artificial. Para registrar las migraciones en el historial de Drizzle, ejecutar npm run db:migrate con acceso de red. Las dos migraciones iniciales toleran tablas ya creadas y conservan las filas existentes.
 
 ### Deploy
 - [ ] Importar el repo en Vercel (vercel.com/new)
@@ -126,11 +119,8 @@ Nada del modelo de datos ni de la interfaz se puede escribir antes de contestar:
       proyecto, para Production, Preview y Development
 - [ ] Primer deploy y verificar `/api/health` en la URL publica
 
-### Calidad
-- [ ] Decidir si se agregan tests (Vitest / Playwright)
-- [ ] Revisar `npm audit` (quedaron avisos tras la instalacion)
-
----
+- Configurar CRON_SECRET en Vercel. vercel.json programa GET /api/trial/cleanup cada día a las 08 UTC con autorización Bearer. También se purgan sesiones al escribir. Sin actividad, el borrado físico espera la siguiente ejecución diaria tras el vencimiento.
+- Confirmar el dominio antes de configurar DNS. El dominio mencionado fue xenowit.com. El crédito del pie enlaza a https://zenubit.com/. El encabezado y la pestaña usan los recursos de JoseOP99/zenubit.
 
 ## 6. Decisiones tomadas
 
@@ -140,10 +130,5 @@ Nada del modelo de datos ni de la interfaz se puede escribir antes de contestar:
 | 2026-12-13 | Neon | Postgres serverless, escala a cero, buen fit con Vercel |
 | 2026-12-13 | Drizzle en vez de Prisma | mas liviano en serverless, sin engine ni binarios, SQL explicito |
 | 2026-12-13 | Driver HTTP de Neon | menos latencia de arranque en funciones serverless |
-| 2026-12-13 | Esquema vacio | no inventar un modelo antes de definir el producto |
-| 2026-12-13 | Vercel para despues | primero el producto, luego el deploy |
-
-## 7. Pendientes de decidir
-- Dominio del negocio: que gestiona "proyectos_zenubit"
-- Autenticacion y roles
-- Si habra panel de administracion
+| 2026-12-13 | Sesiones temporales | aislar las pruebas de clientes y conservar los ejemplos |
+| 2026-12-13 | Publicación a cargo del propietario | cambios locales y Neon durante el desarrollo |
