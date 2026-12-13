@@ -15,12 +15,13 @@ Ultima actualizacion: 2026-12-13
 - [x] Dev server y rutas verificados en local: `/` responde 200, `/api/health` responde
       y devuelve el error esperado mientras falten credenciales
 - [x] `CLAUDE.md` con el contexto del stack y convenciones
+- [x] Proyecto en Neon creado (rama `production`, base `neondb`, rol `neondb_owner`, us-east-2)
+- [x] `.env.local` completo con `DATABASE_URL` (pooled) y `DATABASE_URL_UNPOOLED` (directa)
+- [x] Conexion verificada: `GET /api/health` responde ok contra Neon (PostgreSQL 18.7)
+- [x] Conexion directa verificada (la que usan las migraciones)
 
 ## Falta
 ### Base de datos
-- [ ] Crear el proyecto en Neon y copiar las dos connection strings
-- [ ] Completar `.env.local` con `DATABASE_URL` y `DATABASE_URL_UNPOOLED` (archivo ya creado, valores vacios)
-- [ ] Verificar `GET /api/health` en local
 - [ ] Definir el modelo de datos real en `src/db/schema.ts` y generar la primera migracion
 
 ### Aplicacion
