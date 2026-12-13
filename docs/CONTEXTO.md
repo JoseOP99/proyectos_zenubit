@@ -12,12 +12,14 @@ Ultima actualizacion: 2026-12-13
 - [x] Cliente de base en `src/db/index.ts`, esquema vacio en `src/db/schema.ts`
 - [x] `drizzle.config.ts` y scripts `db:generate` / `db:migrate` / `db:push` / `db:studio`
 - [x] Endpoint de prueba `GET /api/health` (consulta `now()` en Neon)
+- [x] Dev server y rutas verificados en local: `/` responde 200, `/api/health` responde
+      y devuelve el error esperado mientras falten credenciales
 - [x] `CLAUDE.md` con el contexto del stack y convenciones
 
 ## Falta
 ### Base de datos
 - [ ] Crear el proyecto en Neon y copiar las dos connection strings
-- [ ] Crear `.env.local` con `DATABASE_URL` y `DATABASE_URL_UNPOOLED`
+- [ ] Completar `.env.local` con `DATABASE_URL` y `DATABASE_URL_UNPOOLED` (archivo ya creado, valores vacios)
 - [ ] Verificar `GET /api/health` en local
 - [ ] Definir el modelo de datos real en `src/db/schema.ts` y generar la primera migracion
 
