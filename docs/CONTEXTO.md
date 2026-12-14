@@ -3,7 +3,7 @@
 Documento vivo. Es el punto de entrada para cualquiera (persona o agente) que
 retome el proyecto. Actualizar al cerrar cada tarea.
 
-Ultima actualizacion: 2026-12-13
+Ultima actualizacion: 2026-12-14
 
 ---
 
@@ -104,15 +104,15 @@ NODE_OPTIONS=--use-system-ca npm install <paquete>
 
 ### Accesos de prueba
 
-- Exploración libre. Abre /#panaderia, /#gimnasio, /#barberia, /#comida-rapida, /#ropa o /#discoteca y pulsa Compartir demo. Cada visitante trabaja con datos de ejemplo en memoria. Al salir o recargar se reinician. Compartir el enlace público tras desplegar, ya que localhost solo abre en el equipo de desarrollo.
+- Exploración libre. Abre /#panaderia, /#gimnasio, /#barberia, /#comida-rapida, /#ropa o /#discoteca y pulsa Compartir demo. Cada negocio mantiene una sesión independiente en Neon durante 48 horas, vinculada al navegador por una cookie HttpOnly. Recargar conserva los cambios. Al compartir el enlace público cada visitante recibe sus propios ejemplos. Usa datos ficticios. Compartir el enlace público tras desplegar, ya que localhost solo abre en el equipo de desarrollo.
 - Perfil privado. Configura TRIAL_ADMIN_SECRET en .env.local y en Vercel con una clave privada aleatoria de al menos 32 caracteres. Reinicia el servidor tras cambiarla. En Ingresar → Administración escribe la clave, el nombre y el negocio. Copia el enlace privado antes de cerrar el cuadro. Quien lo reciba puede entrar durante 48 horas desde la creación. Al cerrar sesión se puede volver con el mismo enlace.
 - El servidor limita la cuenta al negocio asignado. La sesión guarda productos, movimientos, registros y ventas en sessions.data (JSONB). Se reutilizan las tablas existentes. Los perfiles antiguos sin asignación requieren un acceso nuevo.
 
 ### Producto y pruebas
 
-En Chrome se revisaron 35 secciones en 320, 390, 768, 1024 y 1400 px. Las 175 combinaciones cargaron sin desbordamiento horizontal.
+Los tableros incluyen hoy, 7 y 30 días según la fecha de Colombia. Las ventas corresponden al pedido registrado. La caja neta suma cobros de productos, abonos y servicios efectivamente registrados y resta los gastos. Las deudas son saldos de clientes pendientes de cobro. Los abonos se registran con la fecha de pago.
 
-Las seis demos incluyen tablero de siete días, filtro por referencia, ranking, alertas por mínimo, inventario y alta de productos. Los ejemplos están en src/trial.ts y la interfaz en src/app/panel.tsx y panel.css. Cada perfil nuevo comienza con 21 ventas simuladas.
+Las seis demos incluyen tablero de siete días, filtro por referencia, ranking, alertas por mínimo, inventario y alta de productos. Los ejemplos están en src/trial.ts y la interfaz en src/app/panel.tsx y panel.css. Cada perfil nuevo comienza con 65 ventas simuladas, ejemplos de gastos y saldos pendientes. El catálogo permite editar precios y pausar ventas. La carta guarda las descripciones de los platos. Los registros anteriores mantienen los importes originales.
 
 - Panadería. Iniciar una tanda en Producción aumenta las unidades en horno. Terminarla las pasa al inventario. Las compras de bebidas y lácteos entran por Inventario. Mostrador descuenta las unidades al registrar el pedido.
 - Gimnasio. En Socios se registran pagos simulados y entradas. Tienda permite asociar productos a un pase y dejar un saldo que se liquida en Cuentas.
