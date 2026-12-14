@@ -65,7 +65,28 @@ export async function POST(request: NextRequest) {
       response.cookies.set("zen_trial", token, { httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:", expires: account.expires, path: "/" });
       return response;
     }
-    const row = await read(request.cookies.get("zen_trial")?.value);
+    const scope = businesses.find(b => b.id === body.business);
+    const publicMode = body.preview === true || body.action === "explore";
+    if (publicMode && !scope) return fail("Negocio desconocido.",400);
+    const cookie = publicMode ? "zen_explore_" + scope?.id : "zen_trial";
+    const row = await read(request.cookies.get(cookie)?.value);
+    if (body.action === "explore" && scope) {
+      if (row && row.data.business === scope.id) return respond(row);
+      const token = randomBytes(32).toString("hex");
+      const session = {
+        digest:hash(token), revision:0, expires:new Date(Date.now()+48*3600000),
+        data:seed("Exploración", ["Laura Ruiz","Mateo Díaz","Sara Gil"],scope)
+      };
+      if (local) {
+        await clean();
+        cache.set(session.digest,session);
+      } else await getDb().insert(sessions).values(session);
+      const response = respond(session);
+      response.cookies.set(cookie,token,{
+        path:"/",sameSite:"lax",httpOnly:true,secure:request.nextUrl.protocol === "https:", expires:session.expires
+      });
+      return response;
+    }
     if (body.action === "issue") {
       const secret = process.env.TRIAL_ADMIN_SECRET;
       if (!secret || secret.length < 32) return fail("Configura la clave de administración.", 503);
@@ -92,6 +113,7 @@ export async function POST(request: NextRequest) {
     if (!business || business.id !== row.data.business) return fail("Cuenta asignada a otro negocio.", 403);
     const data = structuredClone(row.data);
     if (body.action === "notify") {
+      if (publicMode) return fail("El envío requiere acceso privado.",403);
       const entry = data.records.barberia?.[body.index];
       if (business.id !== "barberia" || !Number.isInteger(body.index) || !entry?.email || !entry.id ||
         entry.status !== "Reservada" || entry.notified) return fail("Selecciona una cita pendiente de aviso.");
