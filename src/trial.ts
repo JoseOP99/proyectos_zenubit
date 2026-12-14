@@ -1,15 +1,20 @@
 export const businesses = [
-  { id: "gimnasio", title: "Gimnasio", brand: "Fit Tuchín", description: "Socios, membresías y control de acceso", category: "Servicios",
+  { id: "gimnasio", title: "Gimnasio", brand: "Fit Tuchín", description: "Membresías, entradas y tienda", category: "Servicios",
     items: [["Pase diario", 15000], ["Mensual", 95000], ["Trimestral", 250000]] },
   { id: "barberia", title: "Barbería", brand: "Barbería Zenubit", description: "Agenda, servicios y reservas", category: "Servicios",
     items: [["Corte clásico", 35000], ["Perfilado de barba", 25000], ["Corte y barba", 55000]] },
-  { id: "panaderia", title: "Panadería", brand: "Panes Zenubit", description: "Mostrador, pedidos e inventario", category: "Gastronomía",
-    items: [["Croissant de mantequilla", 6500], ["Pan de masa madre", 18000], ["Rollo de canela", 7500], ["Baguette", 9000], ["Pan de chocolate", 8000], ["Café filtrado", 5500]] },
+  { id: "panaderia", title: "Panadería", brand: "Panes Zenubit", description: "Ventas, inventario y producción", category: "Gastronomía",
+    items: [["Croissant de mantequilla", 6500], ["Pan de masa madre", 18000], ["Rollo de canela", 7500], ["Baguette", 9000], ["Pan de chocolate", 8000], ["Café filtrado", 5500], ["Coca-Cola 400 ml", 4000], ["Yogur de fresa", 4500], ["Bon Yurt", 6500], ["Pan de queso", 2500]] },
   { id: "comida-rapida", title: "Comida rápida", brand: "Comida Rápida Zenubit", description: "Menú, comandas y cocina", category: "Gastronomía",
     items: [["Smash clásica", 22000], ["Doble cheddar", 29000], ["Pollo crispy", 23000], ["Papas rústicas", 9500], ["Aros de cebolla", 11500], ["Limonada", 6500]] },
+  { id: "ropa", title: "Tienda de ropa", brand: "Ropa Zenubit", description: "Prendas, ventas e inventario por talla", category: "Comercio",
+    items: [["Camiseta · S", 45000], ["Camiseta · M", 45000], ["Camiseta · L", 45000], ["Jean · 30", 98000], ["Jean · 32", 98000], ["Jean · 34", 98000], ["Vestido · S", 89000], ["Vestido · M", 89000], ["Chaqueta · L", 139000]] },
+  { id: "discoteca", title: "Discoteca", brand: "Discoteca Zenubit", description: "Lista de invitados, entradas y control de ingreso", category: "Servicios",
+    items: [["General", 25000], ["Preferencial", 45000], ["VIP", 70000]] },
 ] as const;
 
 export type Business = typeof businesses[number];
+
 export type Entry = {
   customer: string;
   detail: string;
@@ -20,85 +25,222 @@ export type Entry = {
   visits?: number;
   lastVisit?: string;
   cart?: number[];
+  created?: number;
+  finished?: number;
+  email?: string;
+  phone?: string;
+  notified?: boolean;
+  note?: string;
+  member?: string;
+  id?: string;
 };
-export type Trial = { name: string; records: Record<string, Entry[]> };
-export const limit = 50;
+export type Product = { label: string; price: number; category: string; minimum: number; baked: boolean };
+type Movement = { index: number; count: number; kind: "Entrada" | "Producción" | "Horneado"; date: string };
+export type Trial = {
+  business: Business["id"];
+  name: string;
+  records: Record<string, Entry[]>;
+  products: Product[];
+  moves: Movement[];
+  sales: Entry[];
+};
 export const slots = ["09:00", "10:00", "11:00", "14:00", "15:00", "16:00", "17:00"];
 export function day(offset = 0) {
   return new Date(Date.now() + (offset * 24 - 5) * 3600000).toISOString().slice(0, 10);
-}
-export function stock(records: Entry[], index: number) {
-  return records.reduce((n, row) => n - (row.cart?.[index] ?? 0), 24);
 }
 export function nameOf(value: unknown) {
   if (typeof value !== "string" || !value.trim() || value.length > 48) throw Error("Escribe un nombre de hasta 48 caracteres.");
   return value.trim();
 }
-export function seed(name: string, customers: string[]): Trial {
-  const trial: Trial = { name, records: {} };
-  for (const business of businesses) {
-    trial.records[business.id] = [];
-    customers.forEach((customer, i) => {
-      change(trial, business, { customer, item: i, slot: slots[i], date: day(1),
-        cart: business.items.map((_, j) => Number(j === i)), action: "add" });
-    });
-  }
-  return trial;
+
+const shops = {
+  gimnasio: [["Guantes", 42000], ["Proteína · porción", 8500], ["Agua", 3000], ["Bocadillo", 2000]],
+  barberia: [["Gorra negra", 55000], ["Gorra beige", 59000], ["Cera mate", 29000], ["Aceite para barba", 35000]],
+  discoteca: [["Agua", 6000], ["Limonada", 12000], ["Gaseosa", 7000], ["Soda de frutos rojos", 15000]],
+} as const;
+export function hasShop(id: Business["id"]) {
+  return id === "gimnasio" || id === "barberia" || id === "discoteca";
+}
+function catalog(b: Business): Product[] {
+  const items = b.id === "gimnasio" || b.id === "barberia" || b.id === "discoteca" ? shops[b.id] : b.items;
+  return items.map(([label, price], i) => {
+    const baked = b.id === "panaderia" && (i < 5 || i === 9);
+    let category = "Bebidas";
+    if (b.id === "ropa") category = label.split(" · ")[0];
+    if (baked) category = "Panadería";
+    if (b.id === "panaderia" && [7,8].includes(i)) category = "Lácteos";
+    if (b.id === "comida-rapida" && i < 5) category = i < 3 ? "Hamburguesas" : "Acompañamientos";
+    if (b.id === "gimnasio") category = i === 0 ? "Accesorios" : "Nutrición";
+    if (b.id === "barberia") category = i < 2 ? "Gorras" : "Cuidado";
+    return { label, price, category, baked, minimum: 5 };
+  });
 }
 
-export function change(trial: Trial, business: Business, input: Record<string, unknown>) {
-  const rows = trial.records[business.id];
-  const gym = business.id === "gimnasio";
-  const barber = business.id === "barberia";
-  const bakery = business.id === "panaderia";
+// Los perfiles anteriores tenían 24 unidades iniciales por referencia.
+export function upgrade(data: Trial, business: Business) {
+  data.products ??= catalog(business);
+  data.sales ??= [];
+  if (business.id === "gimnasio") {
+    data.records.gimnasio.forEach((row,i) => { row.id ??= "legacy-" + i; });
+  }
+  data.moves ??= data.products.map((_, index) => ({index, count: 24, kind: "Entrada", date: day()}));
+  return data;
+}
+
+export function orders(data: Trial) {
+  return hasShop(data.business) ? data.sales : data.records[data.business];
+}
+
+export function inventory(data: Trial) {
+  const result = data.products.map((product, index) => ({
+    ...product, index, received: 0, available: 0, pending: 0, sold: 0
+  }));
+  for (const move of data.moves) {
+    const item = result[move.index];
+    if (move.kind === "Producción") item.pending += move.count;
+    else {
+      if (move.kind === "Horneado") item.pending -= move.count;
+      item.received += move.count;
+      item.available += move.count;
+    }
+  }
+  for (const row of orders(data)) {
+    row.cart?.forEach((count, i) => {
+      result[i].sold += count;
+      result[i].available -= count;
+    });
+  }
+  return result;
+}
+
+export function seed(name: string, customers: string[], b: Business): Trial {
+  const names = [...customers, "Valentina Ríos", "Andrés López", "Daniela Mora", "Luis Peña", "Juliana Sol", "Juan Vera"];
+  const data: Trial = {name, business:b.id, records:{[b.id]:[]}, products:catalog(b), moves:[], sales:[]};
+  const rows = data.records[b.id];
+  if (hasShop(b.id)) {
+    names.forEach((customer, i) => {
+      change(data, b, {action:"add", customer, item:i % 3, slot:slots[i % 4], date:day(1 + Math.floor(i / 4))});
+      if (b.id === "gimnasio") rows[0].visits = i % 5;
+      if (b.id === "discoteca" && i % 2) rows[0].status = "Ingresó";
+    });
+  }
+  data.products.forEach((product, index) => {
+    data.moves.push({index, kind:"Entrada", date:day(-6), count:100});
+    if (product.baked && index < 2) data.moves.push({index, kind:"Producción", date:day(), count:12 + index * 6});
+  });
+  for (let i = 0; i < 21; i++) {
+    const cart = data.products.map((_, j) => (i + j * 2) % 5 === 0 ? 1 + (i + j) % 3 : 0);
+    cart[i % cart.length] += 1;
+    const customer = names[i % names.length];
+    change(data, b, {action:"sale", cart, customer, note: b.id === "comida-rapida" ? "Mesa " + (1 + i % 6) : ""});
+    const sale = orders(data)[0];
+    sale.created = Date.now() - (Math.floor((20 - i) / 3) * 1440 + (20 - i) % 3 * 8 + 2) * 60000;
+    sale.date = new Date(sale.created - 18000000).toISOString().slice(0,10);
+    if (b.id === "comida-rapida" && i < 20) {
+      sale.status = i < 18 ? "Entregado" : i === 18 ? "Listo" : "En preparación";
+      if (i < 18) sale.finished = sale.created + 600000;
+    }
+    if (b.id === "panaderia" && i < 19) sale.status = "Entregado";
+  }
+  inventory(data).forEach(({index,sold}) => {
+    data.moves[indexOfReceipt(data,index)].count = sold + (index === 1 ? 2 : index === 3 ? 4 : 12 + index * 2);
+  });
+  return data;
+}
+function indexOfReceipt(data: Trial, index: number) {
+  return data.moves.findIndex(m => m.index === index && m.kind === "Entrada");
+}
+
+export function change(data: Trial, b: Business, input: Record<string, unknown>) {
+  const rows = data.records[b.id];
   const invalid = Error("Revisa los datos de la operación.");
-  if (input.action === "advance") {
-    const row = typeof input.index === "number" && rows[input.index];
+  const index = Number(input.index);
+  if (data.business !== b.id) throw invalid;
+  if (input.action === "product") {
+    const label = nameOf(input.label);
+    const price = Number(input.price);
+    const minimum = Number(input.minimum);
+    if (!Number.isInteger(price) || price < 1 || price > 10000000 || !Number.isInteger(minimum) || minimum < 0 || minimum > 9999) throw invalid;
+    if (data.products.length >= 60 || data.products.some(p => p.label.toLowerCase() === label.toLowerCase())) throw Error("Producto repetido o catálogo lleno.");
+    data.products.push({label, price, minimum, category:nameOf(input.category), baked:b.id === "panaderia" && input.baked === "on"});
+    return;
+  }
+  if (input.action === "move") {
+    const count = Number(input.count);
+    const kind = input.kind;
+    const product = inventory(data)[index];
+    if (!product || !Number.isInteger(count) || count < 1 || count > 9999 || data.moves.length >= 500) throw invalid;
+    if (kind !== "Entrada" && kind !== "Producción" && kind !== "Horneado") throw invalid;
+    if (kind !== "Entrada" && !product.baked) throw invalid;
+    if (kind === "Horneado" && count > product.pending) throw Error("La cantidad supera lo que está en producción.");
+    data.moves.push({index, count, kind, date:day()});
+    return;
+  }
+  if (input.action === "settle") {
+    const sale = data.sales[index];
+    if (!sale || sale.status !== "Por cobrar") throw invalid;
+    sale.status = "Pagada";
+    return;
+  }
+  if (input.action === "advance" || input.action === "cancel") {
+    const row = rows[index];
     if (!row) throw invalid;
-    if (gym) {
+    if (input.action === "cancel") {
+      if (b.id !== "barberia" || row.status !== "Reservada") throw invalid;
+      row.status = "Cancelada";
+    } else if (b.id === "gimnasio") {
       if (row.date < day()) throw Error("La membresía venció.");
       row.visits = (row.visits ?? 0) + 1;
       row.lastVisit = new Date().toISOString();
-    } else if (row.status === "Reservada") {
-      row.status = "Cancelada";
-    } else if (row.status === "En cocina") {
-      row.status = "Listo";
-    } else if (["Listo", "Pendiente"].includes(row.status)) {
-      row.status = "Entregado";
-    } else throw invalid;
-    return;
-  }
-  if (input.action !== "add") throw invalid;
-  if (rows.length >= limit) throw Error("Llegaste al límite de esta demo. Reinicia la prueba para continuar.");
-  const customer = nameOf(input.customer);
-  if (gym || barber) {
-    const item = Number(input.item);
-    const product = business.items[item];
-    if (!product) throw invalid;
-    const [detail, price] = product;
-    if (gym) {
-      rows.unshift({ customer, detail, price, status: "Activo", date: day([0,29,89][item]), visits: 0 });
     } else {
-      const { date, slot } = input;
-      if (typeof date !== "string" || !Array.from({length: 30}, (_, i) => day(i + 1)).includes(date)
-          || typeof slot !== "string" || !slots.includes(slot)) throw invalid;
-      if (rows.some(r => r.date === date && r.slot === slot && r.status === "Reservada"))
-        throw Error("La hora ya está reservada. Elige otra.");
-      rows.unshift({ customer, detail, price, status: "Reservada", date, slot });
+      const transitions: Record<string,string> = {
+        "En lista":"Ingresó", Reservada:"En silla", "En silla":"Finalizada",
+        "En cocina":"En preparación", "En preparación":"Listo", Listo:"Entregado", Pendiente:"Entregado"
+      };
+      if (!transitions[row.status]) throw invalid;
+      row.status = transitions[row.status];
+      if (row.status === "Entregado") row.finished = Date.now();
     }
     return;
   }
+  if (input.action === "add" && hasShop(b.id)) {
+    const customer = nameOf(input.customer);
+    const item = Number(input.item);
+    if (!b.items[item] || rows.length >= 150) throw invalid;
+    const [detail,price] = b.items[item];
+    const entry = {customer, detail, price, id:crypto.getRandomValues(new Uint32Array(4)).join("-")};
+    if (b.id === "discoteca") rows.unshift({...entry, status:"En lista", date:day()});
+    if (b.id === "gimnasio") rows.unshift({...entry, status:"Activo", date:day([0,29,89][item]), visits:0});
+    if (b.id === "barberia") {
+      const { date, slot } = input;
+      if (typeof date !== "string" || !Array.from({length:30}, (_,i) => day(i+1)).includes(date)
+        || typeof slot !== "string" || !slots.includes(slot)) throw invalid;
+      if (rows.some(r => r.date === date && r.slot === slot && r.status !== "Cancelada")) throw Error("La hora ya está reservada.");
+      const email = input.email ? String(input.email).trim() : "";
+      if (email && (email.length > 150 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email))) throw Error("Revisa el correo.");
+      rows.unshift({...entry, date, slot, email, phone:input.phone ? nameOf(input.phone) : "", status:"Reservada"});
+    }
+    return;
+  }
+  if (input.action !== "sale" && !(input.action === "add" && !hasShop(b.id))) throw invalid;
   const cart = input.cart;
-  if (!Array.isArray(cart) || cart.length !== business.items.length) throw invalid;
+  if (!Array.isArray(cart) || cart.length !== data.products.length || orders(data).length >= 200) throw invalid;
   let price = 0;
   const lines: string[] = [];
-  business.items.forEach(([label, cost], i) => {
-    const count = cart[i];
-    if (!Number.isInteger(count) || count < 0 || count > 24) throw invalid;
-    if (bakery && count > stock(rows, i)) throw Error("Cantidad superior al inventario.");
-    if (count) lines.push(count + " × " + label);
-    price += cost * count;
+  for (const product of inventory(data)) {
+    const count = cart[product.index];
+    if (!Number.isInteger(count) || count < 0 || count > product.available) throw Error("Revisa las existencias de " + product.label);
+    if (count) lines.push(count + " × " + product.label);
+    price += product.price * count;
+  }
+  if (!price) throw Error("Selecciona al menos un producto.");
+  const member = b.id === "gimnasio" && input.member ? rows.find(r => r.id && r.id === input.member) : undefined;
+  if (input.member && !member) throw invalid;
+  let status = member && input.credit ? "Por cobrar" : "Pagada";
+  if (b.id === "comida-rapida") status = "En cocina";
+  if (b.id === "panaderia") status = "Pendiente";
+  orders(data).unshift({
+    customer:member?.customer ?? nameOf(input.customer), member:member?.id, price, cart, status,
+    detail:lines.join(", "), date:day(), created:Date.now(), note:input.note ? nameOf(input.note) : ""
   });
-  if (!price) throw Error("Agrega productos al pedido.");
-  rows.unshift({ customer, detail: lines.join(", "), price, date: day(), cart, status: bakery ? "Pendiente" : "En cocina" });
 }

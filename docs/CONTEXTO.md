@@ -9,7 +9,7 @@ Ultima actualizacion: 2026-12-13
 
 ## 1. Resumen en una linea
 
-Zenubit reúne cuatro aplicaciones de demostración en Next.js 16, con perfiles temporales y almacenamiento compartido en Neon. El propietario gestiona el push con Claude y el despliegue en Vercel.
+Zenubit reúne seis aplicaciones de demostración en Next.js 16, con perfiles temporales y almacenamiento compartido en Neon. El despliegue previsto es en Vercel.
 
 - Repo: https://github.com/JoseOP99/proyectos_zenubit (rama `main`)
 - Local: `C:\Users\USUARIO\Desktop\proyectos_zenubit`
@@ -27,8 +27,8 @@ Zenubit reúne cuatro aplicaciones de demostración en Next.js 16, con perfiles 
 | `npm run lint` | OK, sin avisos |
 | Neon | Tablas y ejemplos creados desde SQL Editor. Escritura y limpieza comprobadas. El proceso local de Codex recibió EACCES al conectar directamente. |
 | Modelo de datos | Esquema zenubit_demo con sessions y examples |
-| Interfaz | Galería adaptable con filtros, tema claro y oscuro y cuatro demos |
-| Deploy en Vercel | **no conectado todavia** |
+| Interfaz | Galería adaptable con filtros, tema claro y oscuro y seis demos |
+| Deploy en Vercel | Sitio existente en https://proyectos-zenubit.vercel.app |
 
 ### Datos de la base (Neon)
 - Proyecto en la organizacion **zenubit**, region `us-east-2` (AWS)
@@ -102,24 +102,37 @@ NODE_OPTIONS=--use-system-ca npm install <paquete>
 
 ## 5. Que falta
 
+### Accesos de prueba
+
+- Exploración libre. Abre /#panaderia, /#gimnasio, /#barberia, /#comida-rapida, /#ropa o /#discoteca y pulsa Compartir demo. Cada visitante trabaja con datos de ejemplo en memoria. Al salir o recargar se reinician. Compartir el enlace público tras desplegar, ya que localhost solo abre en el equipo de desarrollo.
+- Perfil privado. Configura TRIAL_ADMIN_SECRET en .env.local y en Vercel con una clave privada aleatoria de al menos 32 caracteres. Reinicia el servidor tras cambiarla. En Ingresar → Administración escribe la clave, el nombre y el negocio. Copia el enlace privado antes de cerrar el cuadro. Quien lo reciba puede entrar durante 48 horas desde la creación. Al cerrar sesión se puede volver con el mismo enlace.
+- El servidor limita la cuenta al negocio asignado. La sesión guarda productos, movimientos, registros y ventas en sessions.data (JSONB). Se reutilizan las tablas existentes. Los perfiles antiguos sin asignación requieren un acceso nuevo.
+
 ### Producto y pruebas
 
-- La galería enlaza a /#gimnasio, /#barberia, /#panaderia y /#comida-rapida. Las dos primeras adaptan los flujos principales de gym-main y barberia_cenit-main a un negocio cada una. La administración multisede, finanzas, sorteos, tienda de Cénit y pagos reales quedan fuera de esta versión.
-- Fit Tuchín registra socios, vigencias y entradas. Barbería Zenubit reserva y cancela turnos de 45 minutos con Fernando, desde mañana hasta 30 días. Panes Zenubit descuenta existencias al registrar pedidos. Comida Rápida Zenubit mueve comandas de cocina a listo y entregado.
-- Editar marcas, productos, precios en COP y reglas en src/trial.ts. Los tres nombres de examples se convierten en tres registros iniciales por negocio al crear el perfil. El servidor calcula importes y valida inventario, horarios y transiciones.
+En Chrome se revisaron 35 secciones en 320, 390, 768, 1024 y 1400 px. Las 175 combinaciones cargaron sin desbordamiento horizontal.
+
+Las seis demos incluyen tablero de siete días, filtro por referencia, ranking, alertas por mínimo, inventario y alta de productos. Los ejemplos están en src/trial.ts y la interfaz en src/app/panel.tsx y panel.css. Cada perfil nuevo comienza con 21 ventas simuladas.
+
+- Panadería. Iniciar una tanda en Producción aumenta las unidades en horno. Terminarla las pasa al inventario. Las compras de bebidas y lácteos entran por Inventario. Mostrador descuenta las unidades al registrar el pedido.
+- Gimnasio. En Socios se registran pagos simulados y entradas. Tienda permite asociar productos a un pase y dejar un saldo que se liquida en Cuentas.
+- Barbería. Agenda permite reservar, cancelar, pasar a silla y finalizar. El modo libre ofrece una vista previa del correo. Para habilitar Enviar confirmación en perfiles privados, configurar RESEND_API_KEY y BOOKING_FROM con un remitente verificado en Resend y redesplegar. Verificar con un destinatario de prueba autorizado. El envío es manual y usa la cita como clave de idempotencia.
+- Comida rápida. Abrir el mismo enlace privado en dos dispositivos, uno en Mesas y otro en Cocina. Confirmar el pedido para descontar existencias y enviarlo a cocina. La cola se actualiza cada cinco segundos. El contador resalta esperas de quince minutos. El inventario cuenta porciones de carta.
+- Ropa. Crear una referencia por prenda y talla, asignar categoría y registrar entradas antes de vender.
+- Discoteca. Registrar entradas e ingresos y llevar ventas del bar.
 - POST y GET en src/app/api/trial/route.ts. Perfil por navegador mediante cookie HttpOnly con token aleatorio. Neon guarda su SHA-256, vencimiento, revisión y estado JSONB por negocio. Las escrituras comparan revisión para evitar sobrescribir otra pestaña. Un conflicto requiere recargar.
-- Vencimiento fijo de 48 horas y máximo de 50 filas por negocio incluyendo ejemplos. Al alcanzar el límite se bloquean nuevas altas. El usuario puede eliminar su perfil completo. El acceso caduca aunque la limpieza física siga pendiente.
+- Vencimiento fijo de 48 horas y límites por perfil de 60 referencias, 500 movimientos, 200 ventas y 150 registros de servicios o ingresos, incluidos los ejemplos. Al alcanzar el límite se bloquean nuevas altas. El usuario puede cerrar sesión y volver a entrar con su enlace. El acceso caduca aunque la limpieza física siga pendiente.
 - En PowerShell, npm run dev usa Neon por defecto. Para pruebas aisladas, definir $env:DEMO_MEMORY='1' antes de npm run dev. Los datos en memoria se pierden al reiniciar y esta opción sólo funciona en desarrollo. Volver a Neon con Remove-Item Env:DEMO_MEMORY y reiniciar.
-- Se probaron en memoria las cuatro operaciones, perfiles independientes, conflicto de versión, reserva duplicada, inventario insuficiente y eliminación. Falta validar desde Next.js contra Neon en un entorno con acceso de red.
+- Se probaron por HTTP en memoria la emisión, el ingreso, la lectura de datos asignados, una operación por cada uno de los seis negocios, el rechazo de escrituras entre negocios y el cierre de sesión. Falta validar desde Next.js contra Neon en un entorno con acceso de red.
 - El 13 de diciembre se aplicó el DDL en SQL Editor de Neon, rama production. Se comprobaron tres ejemplos y se insertó y eliminó una sesión vencida artificial. Para registrar las migraciones en el historial de Drizzle, ejecutar npm run db:migrate con acceso de red. Las dos migraciones iniciales toleran tablas ya creadas y conservan las filas existentes.
 
 ### Deploy
-- [ ] Importar el repo en Vercel (vercel.com/new)
+- [ ] Verificar el despliegue de main en el proyecto existente de Vercel.
 - [ ] Cargar `DATABASE_URL` y `DATABASE_URL_UNPOOLED` en las env vars del
       proyecto, para Production, Preview y Development
 - [ ] Primer deploy y verificar `/api/health` en la URL publica
 
-- Configurar CRON_SECRET en Vercel. vercel.json programa GET /api/trial/cleanup cada día a las 08 UTC con autorización Bearer. También se purgan sesiones al escribir. Sin actividad, el borrado físico espera la siguiente ejecución diaria tras el vencimiento.
+- Configurar CRON_SECRET en Vercel. vercel.json programa GET /api/trial/cleanup cada día a las 08 UTC con autorización Bearer. También se purgan sesiones al emitir accesos. Sin actividad, el borrado físico espera la siguiente ejecución diaria tras el vencimiento.
 - Confirmar el dominio antes de configurar DNS. El dominio mencionado fue xenowit.com. El crédito del pie enlaza a https://zenubit.com/. El encabezado y la pestaña usan los recursos de JoseOP99/zenubit.
 
 ## 6. Decisiones tomadas
