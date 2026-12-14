@@ -1,10 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse, connection } from "next/server";
 import { and, eq, gt } from "drizzle-orm";
 import { purgeExpired } from "@/db/cleanup";
 import { getDb } from "@/db";
 import { examples, sessions } from "@/db/schema";
-import { businesses, change, nameOf, seed } from "@/trial";
+import { businesses, change, nameOf, seed, upgrade } from "@/trial";
 
 const local = process.env.NODE_ENV === "development" && process.env.DEMO_MEMORY === "1";
 type Session = typeof sessions.$inferSelect;
@@ -21,21 +21,29 @@ async function clean() {
     for (const [id, row] of cache) if (row.expires <= now) cache.delete(id);
   } else await purgeExpired();
 }
-async function read(request: NextRequest) {
-  const token = request.cookies.get("zen_trial")?.value;
+function current(row?: Session) {
+  const business = businesses.find(b => b.id === row?.data.business);
+  if (!row || !business || row.expires <= new Date()) return;
+  upgrade(row.data, business);
+  return row;
+}
+async function read(token?: string) {
   if (!token) return;
   const digest = hash(token);
-  if (local) return cache.get(digest);
+  if (local) {
+    const row = cache.get(digest);
+    return current(row);
+  }
   const [row] = await getDb().select().from(sessions).where(and(
     eq(sessions.digest, digest), gt(sessions.expires, new Date())
   ));
-  return row;
+  return current(row);
 }
 export async function GET(request: NextRequest) {
   await connection();
   try {
     if (local) await clean();
-    return respond(await read(request));
+    return respond(await read(request.cookies.get("zen_trial")?.value));
   } catch { return fail("No se pudo consultar Neon.", 503); }
 }
 export async function POST(request: NextRequest) {
@@ -44,39 +52,73 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return fail("Solicitud inválida");
   try {
-    await clean();
-    const row = await read(request);
-    if (body.action === "start" && !row) {
+    if (body.action === "logout") {
+      const response = respond();
+      response.cookies.delete("zen_trial");
+      return response;
+    }
+    if (body.action === "login") {
+      const token = body.code;
+      const account = typeof token === "string" && /^[a-f0-9]{64}$/.test(token) && await read(token);
+      if (!account) return fail("Código incorrecto o vencido.", 401);
+      const response = respond(account);
+      response.cookies.set("zen_trial", token, { httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:", expires: account.expires, path: "/" });
+      return response;
+    }
+    const row = await read(request.cookies.get("zen_trial")?.value);
+    if (body.action === "issue") {
+      const secret = process.env.TRIAL_ADMIN_SECRET;
+      if (!secret || secret.length < 32) return fail("Configura la clave de administración.", 503);
+      if (typeof body.secret !== "string" || !timingSafeEqual(Buffer.from(hash(secret)), Buffer.from(hash(body.secret)))) return fail("Clave incorrecta.", 403);
+      const assigned = businesses.find(b => b.id === body.assigned);
+      if (!assigned) return fail("Selecciona el negocio.");
+      await clean();
       const token = randomBytes(32).toString("hex");
       let name;
       try { name = nameOf(body.name); } catch { return fail("Nombre inválido."); }
       const customers = local ? ["Laura Ruiz", "Mateo Díaz", "Sara Gil"] :
         (await getDb().select().from(examples).orderBy(examples.position).limit(3)).map(row => row.customer);
-      const session = { digest: hash(token), expires: new Date(Date.now() + 48 * 3600000), revision: 0, data: seed(name, customers) };
+      const session = { digest: hash(token), expires: new Date(Date.now() + 48 * 3600000), revision: 0, data: seed(name, customers, assigned) };
       if (local) cache.set(session.digest, session);
       else await getDb().insert(sessions).values(session);
-      const response = respond(session);
-      response.cookies.set("zen_trial", token, { httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:", expires: session.expires, path: "/" });
-      return response;
+      return NextResponse.json({ code: token }, { headers: { "Cache-Control": "no-store" } });
     }
     if (!row) return fail("La prueba venció. Recarga para iniciar otra.", 401);
     const conflict = () => fail("La sesión cambió. Recarga antes de continuar.", 409);
-    if (row.revision !== body.revision) return conflict();
+    if (row.revision !== body.revision || row.expires.toISOString() !== body.expires) return conflict();
     const condition = and(eq(sessions.digest, row.digest), eq(sessions.revision, row.revision), gt(sessions.expires, new Date()));
-    if (body.action === "reset") {
-      if (local) cache.delete(row.digest);
-      else if (!(await getDb().delete(sessions).where(condition).returning()).length) return conflict();
-      const response = respond();
-      response.cookies.delete("zen_trial");
-      return response;
-    }
+
     const business = businesses.find(b => b.id === body.business);
-    if (!business) return fail("Negocio inválido.");
+    if (!business || business.id !== row.data.business) return fail("Cuenta asignada a otro negocio.", 403);
     const data = structuredClone(row.data);
-    try { change(data, business, body); }
-    catch (error) { return fail(error instanceof Error ? error.message : "Datos inválidos."); }
+    if (body.action === "notify") {
+      const entry = data.records.barberia?.[body.index];
+      if (business.id !== "barberia" || !Number.isInteger(body.index) || !entry?.email || !entry.id ||
+        entry.status !== "Reservada" || entry.notified) return fail("Selecciona una cita pendiente de aviso.");
+      const key = process.env.RESEND_API_KEY;
+      const from = process.env.BOOKING_FROM;
+      if (!key || !from) return fail("Cita guardada. Configura el remitente y la clave de Resend para enviar el correo.", 503);
+      const sent = await fetch("https://api.resend.com/emails", {
+        method:"POST",
+        headers:{ Authorization:"Bearer " + key, "Content-Type":"application/json", "Idempotency-Key":"appointment-" + entry.id },
+        body:JSON.stringify({
+          from, to:[entry.email], subject:"Reserva confirmada · Barbería Zenubit",
+          text:"Hola, " + entry.customer + ". Tu cita de prueba con Fernando Mendoza quedó reservada para el " +
+            entry.date + " a las " + entry.slot + " (hora de Colombia). Servicio: " + entry.detail + ". Duración: 45 minutos."
+        }),
+        signal:AbortSignal.timeout(8000)
+      }).catch(() => null);
+      if (!sent?.ok) return fail("No se confirmó el envío. Conservamos la cita para que puedas reintentar.", 502);
+      entry.notified = true;
+    } else {
+      try { change(data, business, body); }
+      catch (error) { return fail(error instanceof Error ? error.message : "Datos inválidos."); }
+    }
     const next = { ...row, data, revision: row.revision + 1 };
-    if (local) cache.set(row.digest, next);
+    if (local) {
+      if (cache.get(row.digest)?.revision !== row.revision) return conflict();
+      cache.set(row.digest, next);
+    }
     else if (!(await getDb().update(sessions).set({data, revision: next.revision}).where(condition).returning()).length) return conflict();
     return respond(next);
   } catch { return fail("No se pudo guardar en Neon. Verifica la conexión y la migración.", 503); }
