@@ -112,3 +112,11 @@ article button { margin-top:12px; padding:9px 13px; font-size:14px }
   footer { font-size:12px; text-align:center }
 }
 @media(prefers-reduced-motion:reduce) { * { transition:none!important } }
+
+.filters[hidden] { display:none }
+details { margin-top:24px }
+summary { cursor:pointer }
+.stepper { flex-shrink:0 }
+@media(max-width:600px) { .barberia .banner h1,.panaderia .banner h1 { font-size:clamp(36px,10vw,54px) } .row { gap:8px } }
+
+@media(max-width:600px) { .filters { flex-wrap:wrap } }
