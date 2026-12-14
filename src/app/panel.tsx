@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { type Business, type Trial, type Entry, day, hasShop, inventory, orders, slots } from "@/trial";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { type Business, type Trial, type Entry, day, hasShop, inventory, orders, slots, balance, payments } from "@/trial";
 import "./panel.css";
 
 type Props = {
@@ -31,7 +31,7 @@ export default function Panel(props: Props) {
   const items = inventory(trial);
   const list = sections[b.id];
   const shop = hasShop(b.id);
-  const tabs = ["Tablero", ...list, "Inventario", b.id === "comida-rapida" ? "Carta" : "Catálogo"];
+  const tabs = ["Tablero", ...list, "Inventario", b.id === "comida-rapida" ? "Carta" : "Catálogo", "Deudas", "Gastos"];
   function open(name: string) {
     setMessage("");
     setTab(name);
@@ -51,6 +51,8 @@ export default function Panel(props: Props) {
     {tab === "Tablero" ? <Dashboard {...ctx} /> :
       tab === "Inventario" || tab === "Producción" ? <Warehouse key={tab} {...ctx} production={tab === "Producción"} /> :
       tab === "Catálogo" || tab === "Carta" ? <Catalog {...ctx} /> :
+      tab === "Deudas" ? <Debts {...ctx} /> :
+      tab === "Gastos" ? <Expenses {...ctx} /> :
       tab === "Cocina" ? <Kitchen {...ctx} /> :
       tab === list[0] && shop ? <Services {...ctx} /> :
       tab === list[shop ? 1 : 0] ? <Register {...ctx} /> :
@@ -63,64 +65,159 @@ type Context = Props & {
   save: (input:Record<string,unknown>, notice:string) => Promise<boolean>;
 };
 
+const titles = {
+  barberia:"Servicios y caja", gimnasio:"Membresías y asistencia", panaderia:"Ventas y producción",
+  "comida-rapida":"Servicio y cocina", ropa:"Ventas por talla", discoteca:"Taquilla y bar"
+};
+const totalAmount = (rows: {amount:number}[]) => rows.reduce((n,r) => n+r.amount,0);
+const totalDue = (rows: Entry[]) => rows.reduce((n,r) => n+balance(r),0);
+
 function Dashboard({items,trial,business:b,open}: Context) {
+  const [period,setPeriod] = useState(7);
   const [selected,setSelected] = useState(-1);
+  const [focus,setFocus] = useState("");
+  const today = day();
+  const start = day(1-period);
+  const within = (date:string) => date >= start && date <= today;
   const rows = trial.records[b.id];
-  const sales = orders(trial);
-  const low = items.filter(i => i.available <= i.minimum).sort((a,b) => a.available-b.available);
-  const ranking = [...items].sort((a,b) => b.sold-a.sold);
-  const days = Array.from({length:7},(_,i) => {
-    const date = day(i-6);
-    const units = sales.filter(r => r.date === date).reduce((total,r) =>
-      total + (selected < 0 ? r.cart?.reduce((n,c) => n+c,0) ?? 0 : r.cart?.[selected] ?? 0),0);
-    return {date,units};
-  });
-  const peak = days.reduce((a,b) => b.units > a.units ? b : a);
-  const metric = {
-    gimnasio:["Socios vigentes",rows.filter(r => r.date >= day()).length],
-    barberia:["Citas reservadas",rows.filter(r => r.status === "Reservada").length],
-    panaderia:["En producción",items.reduce((n,i) => n+i.pending,0)],
-    "comida-rapida":["Por entregar",rows.filter(r => r.status !== "Entregado").length],
-    ropa:["Prendas vendidas",items.reduce((n,i) => n+i.sold,0)],
-    discoteca:["Ingresaron",rows.filter(r => r.status === "Ingresó").length]
+  const all = orders(trial);
+  const sales = all.filter(s => within(s.date));
+  const expenses = trial.expenses.filter(e => within(e.date));
+  const transactions = all.flatMap(payments).filter(p => within(p.date));
+  const services = hasShop(b.id) ? rows.filter(r => r.paidOn && within(r.paidOn)) : [];
+  const income = sum(services) + totalAmount(transactions);
+  const spent = totalAmount(expenses);
+  const due = totalDue(all);
+  const low = [...items].sort((a,b) => a.available-b.available);
+  const ranking = items.map(i => ({...i, units:sales.reduce((n,r) => n+(r.cart?.[i.index] ?? 0),0)})).sort((a,b) => b.units-a.units);
+  const units = ranking.reduce((n,i) => n+i.units,0);
+  const pending = items.reduce((n,i) => n+i.pending,0);
+  const completed = sales.filter(r => r.finished && r.created);
+  const prepTime = completed.reduce((n,r) => n+(r.finished! - r.created!),0);
+  const queue = rows.filter(r => r.status !== "Entregado").reverse();
+  const members = rows.filter(r => r.date >= today).sort((a,b) => a.date.localeCompare(b.date));
+  const visits = rows.flatMap(r => r.attendance ?? []).filter(within);
+  const guests = services.filter(r => r.status === "Ingresó");
+  const booked = rows.filter(r => r.status === "Reservada").sort((a,b) => (a.date+a.slot).localeCompare(b.date+b.slot));
+  const serviceRanking = b.items.map(([label]) => ({label,units:services.filter(s => s.detail === label).length})).sort((a,b) => b.units-a.units);
+  const byService = b.id === "barberia" || b.id === "gimnasio" || b.id === "discoteca";
+  const top = byService ? serviceRanking : ranking;
+  const stats = {
+    barberia:[["Servicios terminados",services.length],["Cobrado",money(income)],["Gastos",money(spent)],["Caja neta",money(income-spent)]],
+    gimnasio:[["Pases vigentes hoy",members.length],["Entradas",visits.length],["Pagos de planes",money(sum(services))],["Saldo actual",money(due)]],
+    panaderia:[["Ventas",money(sum(sales))],["Unidades vendidas",units],["En horno ahora",pending],["Por reponer hoy",low.filter(i=>i.available<=i.minimum).length]],
+    "comida-rapida":[["Pedidos",sales.length],["Venta promedio",money(Math.round(sum(sales)/(sales.length||1)))],["Hasta la entrega",completed.length ? Math.round(prepTime/completed.length/60000)+" min" : "Sin entregas"],["Saldo pendiente",money(due)]],
+    ropa:[["Ventas",money(sum(sales))],["Prendas vendidas",units],["En tienda ahora",items.reduce((n,i)=>n+i.available,0)],["Saldo pendiente",money(due)]],
+    discoteca:[["Boletas emitidas",services.length],["Ingresos a sala",guests.length],["Taquilla",money(sum(services))],["Ventas del bar",money(sum(sales))]]
   }[b.id];
-  const stats = [
-    [b.id === "comida-rapida" ? "Pedidos de hoy" : "Ventas de tienda hoy", money(sum(sales.filter(r => r.date === day())))],
-    metric, ["Unidades disponibles",items.reduce((n,i) => n+i.available,0)],["Por reponer",low.length]
-  ];
+  const primary = sections[b.id][0];
+  const series = Array.from({length:period},(_,i) => {
+    const date = day(i+1-period);
+    const amount = totalAmount(transactions.filter(p=>p.date===date)) + sum(services.filter(r=>r.paidOn===date));
+    const cost = totalAmount(expenses.filter(p=>p.date===date));
+    const count = sales.filter(r=>r.date===date).reduce((n,r)=>n+(r.cart?.[selected] ?? 0),0);
+    return {date,amount,cost,count,value:selected < 0 ? amount : count};
+  });
+  const max = Math.max(1,...series.map(d=>Math.max(d.value,selected < 0 ? d.cost : 0)));
+  const peak = series.reduce((a,b)=>b.value > a.value ? b : a);
+  const active = series.find(d=>d.date===focus) ?? peak;
+  const periodLabels = [1,7,30];
+  const panels = {
+    barberia:{title:"Próximas citas",tab:"Agenda",list:booked.map(r=>[r.customer,r.detail,labelDay(r.date)+" · "+r.slot])},
+    gimnasio:{title:"Próximos vencimientos",tab:"Socios",list:members.map(r=>[r.customer,r.detail,r.date===today?"Hoy":labelDay(r.date)])},
+    discoteca:{title:"En lista de ingreso",tab:"Ingreso",list:rows.filter(r=>r.status==="En lista").map(r=>[r.customer,r.detail,money(r.price)])},
+    "comida-rapida":{title:"Comandas activas",tab:"Cocina",list:queue.map(r=>[r.customer,r.note || r.detail,r.status])},
+    ropa:{title:"Tallas con menos stock",tab:"Inventario",list:low.map(i=>[i.label,i.category,i.available+" uds."])},
+    panaderia:{title:"Menor disponibilidad",tab:"Inventario",list:low.map(i=>[i.label,i.pending ? i.pending+" en horno" : "Mínimo "+i.minimum,i.available+" uds."])}
+  }[b.id];
+  const rankTitle = {barberia:"Servicios realizados",gimnasio:"Planes vendidos",discoteca:"Boletas por zona",panaderia:"Más vendidos","comida-rapida":"Platos más pedidos",ropa:"Prendas y tallas más vendidas"}[b.id];
   return <>
-    <div className="metrics">{stats.map(([label,value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
-    <div className="columns">
-      <section className="box">
-        <h2>Unidades por día</h2>
-        <select aria-label="Ver unidades por producto" value={selected} onChange={e => setSelected(+e.target.value)}>
-          <option value={-1}>Todos los productos</option>
-          {items.map(i => <option key={i.index} value={i.index}>{i.label}</option>)}
-        </select>
-        <div className="chart">{days.map(({date,units}) => <div key={date}>
-          <b>{units}</b>
-          <span className={units === peak.units ? "peak" : ""} style={{height: Math.max(2,118*units/Math.max(peak.units,1))}} />
-          <small>{labelDay(date)}</small>
-        </div>)}</div>
-        <p>{peak.units ? "Mayor venta el " + labelDay(peak.date) + " · " + peak.units + " uds." : "Sin ventas en los últimos siete días."}</p>
+    <div className="dashHead">
+      <div><h2>{titles[b.id]}</h2><small>{labelDay(start)}{period>1 && " — "+labelDay(today)} · COP</small></div>
+      <div className="period">{periodLabels.map(n=><button key={n} aria-pressed={period===n} onClick={()=>{setPeriod(n);setFocus("")}}>{n===1?"Hoy":n+" días"}</button>)}</div>
+      <button onClick={()=>open(primary)}>{b.id==="barberia" ? "Agendar cita" : "Abrir "+primary.toLowerCase()} ↗</button>
+    </div>
+    <div className="metrics">{stats.map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
+    <div className="insights">
+      <section className="box cash">
+        <div className="between"><h2>{selected<0?"Flujo de caja":"Unidades vendidas"}</h2>
+          <select aria-label="Detalle por producto" value={selected} onChange={e=>{setSelected(+e.target.value);setFocus("")}}>
+            <option value={-1}>Cobros y gastos</option>
+            {items.map(i=><option key={i.index} value={i.index}>{i.label}</option>)}
+          </select>
+        </div>
+        <div className="legend">{selected<0?<><span>● Cobros {money(income)}</span><span>● Gastos {money(spent)}</span></>:<span>{ranking.find(i=>i.index===selected)?.units} unidades en el periodo</span>}</div>
+        <div className="plot">{series.map((d,i)=>
+          <button key={d.date} aria-label={labelDay(d.date)+" "+(selected<0?money(d.amount)+" cobrado, "+money(d.cost)+" gastado":d.count+" unidades")} aria-pressed={d.date===active.date}
+            onClick={()=>setFocus(d.date)} onFocus={()=>setFocus(d.date)} onMouseEnter={()=>setFocus(d.date)}>
+            <span style={{height:Math.max(1,d.value/max*100)+"%"}} />
+            {selected<0 && <span style={{height:Math.max(1,d.cost/max*100)+"%"}} />}
+            {(period<10 || i%5===0) && <small>{period===7?labelDay(d.date).slice(0,3):d.date.slice(-2)}</small>}
+          </button>)}</div>
+        <p className="readout">{active.date===peak.date && peak.value>0 ? "Máximo · " : ""}{labelDay(active.date)} · {selected<0 ? money(active.amount)+" en cobros y "+money(active.cost)+" en gastos" : active.count+" uds."}</p>
       </section>
-      <section className="box"><h2>Más vendidos</h2><small>Unidades acumuladas en esta prueba</small>
-        {ranking.slice(0,5).map(i => <div className="rank" key={i.index}>
-          <span>{i.label}</span><strong>{i.sold}</strong>
-          <div><span style={{width: 100*i.sold/Math.max(ranking[0].sold,1)+"%"}} /></div>
+      <section className="box"><div className="between"><h2>{panels.title}</h2><button className="soft" onClick={()=>open(panels.tab)}>{panels.tab} ↗</button></div>
+        {panels.list.slice(0,4).map(([name,detail,value],i)=><div className="row" key={i}><div><strong>{name}</strong><small>{detail}</small></div>
+          <b className={["ropa","panaderia"].includes(b.id) && low[i].available<=low[i].minimum ? "low" : ""}>{value}</b></div>)}
+        {!panels.list.length && <p>Todo al día.</p>}
+      </section>
+      <section className="box"><h2>{rankTitle}</h2>
+        {top.slice(0,6).map(i=><div className="rank" key={i.label}>
+          <span>{i.label}</span><strong>{i.units}</strong>
+          <div><span style={{width:100*i.units/Math.max(top[0].units,1)+"%"}} /></div>
         </div>)}
       </section>
-      <section className="box"><h2>Stock bajo</h2>
-        {!low.length && <p>Todos los productos superan el mínimo.</p>}
-        {low.map(i => <div className="row" key={i.index}><div>{i.label}<small>Mínimo {i.minimum}</small></div><b className="low">{i.available} uds.</b></div>)}
-        <button onClick={() => open("Inventario")}>Registrar entrada</button>
-      </section>
-      <section className="box"><h2>Últimas operaciones</h2>
-        {rows.slice(0,3).map((r,i) => <div key={i} className="row"><div>{r.customer}<small>{r.detail} · {r.status}</small></div><b>{money(r.price)}</b></div>)}
-        <button onClick={() => open(sections[b.id][0])}>Abrir {sections[b.id][0].toLowerCase()}</button>
+      <section className="box"><h2>Resumen de caja</h2>
+        {byService && <div className="row"><span>{b.id==="barberia"?"Servicios":b.id==="discoteca"?"Boletas":"Planes"}</span><strong>{money(sum(services))}</strong></div>}
+        <div className="row"><span>Cobros de productos</span><strong>{money(totalAmount(transactions))}</strong></div>
+        <div className="row"><span>Gastos registrados</span><strong>{money(spent)}</strong></div>
+        <div className="row"><strong>Caja neta</strong><strong>{money(income-spent)}</strong></div>
+        <div className="actions"><button onClick={()=>open("Gastos")}>Registrar gasto</button><button className="soft" onClick={()=>open("Deudas")}>Por cobrar · {money(due)}</button></div>
       </section>
     </div>
   </>;
+}
+
+function Expenses({trial,busy,save}:Context) {
+  const [date,setDate] = useState(day());
+  const rows = [...trial.expenses].sort((a,b)=>b.date.localeCompare(a.date));
+  return <div className="columns">
+    <form className="box" onSubmit={async event=>{
+      const form=event.currentTarget;
+      if (await save({...values(event),date,action:"expense"},"Gasto registrado.")) form.reset();
+    }}>
+      <h2>Registrar gasto</h2>
+      <label>Concepto<input required name="detail" maxLength={48} placeholder="Ej. Compra de insumos" /></label>
+      <label>Categoría<select name="category">{["Insumos","Operación","Arriendo","Personal","Transporte","Otros"].map(c=><option key={c}>{c}</option>)}</select></label>
+      <label>Valor en COP<input required name="amount" type="number" min="1" max="100000000" /></label>
+      <label>Fecha<input required type="date" value={date} onChange={e=>setDate(e.target.value)} min={day(-30)} max={day()} /></label>
+      <button disabled={busy}>Guardar gasto</button>
+    </form>
+    <section className="box"><h2>Gastos · {money(totalAmount(rows))}</h2>
+      {rows.map((r,i)=><div key={i} className="row"><div>{r.detail}<small>{r.date} · {r.category}</small></div><strong>{money(r.amount)}</strong></div>)}
+    </section>
+  </div>;
+}
+
+function Debts({trial,busy,save}:Context) {
+  const [search,setSearch] = useState("");
+  const all=orders(trial);
+  const debts=all.map((r,index)=>({r,index})).filter(({r})=>balance(r)>0);
+  const filtered=debts.filter(({r})=>r.customer.toLowerCase().includes(search.toLowerCase()));
+  return <section className="box">
+    <div className="between"><h2>Por cobrar · {money(totalDue(all))}</h2><small>{debts.length} cuentas pendientes</small></div>
+    <input aria-label="Filtrar deudas" placeholder="Buscar cliente" value={search} onChange={e=>setSearch(e.target.value)} />
+    {filtered.map(({r,index})=><article key={r.created+"-"+index+"-"+balance(r)}>
+      <div className="between"><strong>{r.customer} · {r.note || r.date}</strong><strong className="low">{money(balance(r))}</strong></div>
+      <p>{r.detail}</p><small>Total {money(r.price)} · Abonado {money(r.price-balance(r))}</small>
+      {payments(r).map((p,i)=><small key={i}>{p.date} · {money(p.amount)}</small>)}
+      <form className="payment" onSubmit={async event=>{await save({...values(event),action:"payment",index},"Abono registrado.")}}>
+        <label>Abono en COP<input name="amount" type="number" min="1" max={balance(r)} defaultValue={balance(r)} required /></label>
+        <button disabled={busy}>Registrar abono</button>
+      </form>
+    </article>)}
+    {!filtered.length && <p>{debts.length ? "Sin coincidencias." : "Todas las cuentas están al día."}</p>}
+  </section>;
 }
 
 function useProducts(items: Stock) {
@@ -142,24 +239,45 @@ function values(event: FormEvent<HTMLFormElement>) {
 }
 
 function Catalog({business:b,items,busy,save}: Context) {
-  const {visible, controls} = useProducts(items);
+  const {visible,controls}=useProducts(items);
+  const [index,setIndex]=useState(-1);
+  const editor=useRef<HTMLFormElement>(null);
+  function edit(next:number) {
+    setIndex(next);
+    if (window.innerWidth<=850) requestAnimationFrame(()=>editor.current?.scrollIntoView({behavior:"smooth"}));
+  }
+  const current=items[index];
+  const food=b.id==="comida-rapida";
   return <div className="columns">
-    <section className="box"><h2>{b.id === "comida-rapida" ? "Carta" : "Catálogo"}</h2>{controls}
-      {visible.map(i => <div key={i.index} className="row"><div><strong>{i.label}</strong><small>{i.category} · {i.available} disponibles</small></div><b>{money(i.price)}</b></div>)}
+    <section className="box">
+      <div className="between"><h2>{food ? "Carta de la casa" : "Catálogo"}</h2>
+        <button className="soft" onClick={()=>edit(-1)}>+ Nuevo</button></div>{controls}
+      {[...new Set(visible.map(i=>i.category))].map(category=><div key={category}>
+        <h3 className="categoryTitle">{category}</h3>
+        {visible.filter(i=>i.category===category).map(i=><button key={i.index} className="productLine" aria-pressed={index===i.index} onClick={()=>edit(i.index)}>
+          <span><strong>{i.label}</strong>{i.description && <small>{i.description}</small>}<small>{i.hidden ? "Pausado" : i.available+" disponibles"}</small></span>
+          <span>{money(i.price)}<small>Editar ↗</small></span>
+        </button>)}
+      </div>)}
       {!visible.length && <p>Sin coincidencias.</p>}
     </section>
-    <form className="box" onSubmit={async event => {
-      const form = event.currentTarget;
-      if (await save({action:"product",...values(event)},"Producto creado. Registra las existencias en Inventario.")) form.reset();
+    <form ref={editor} className="box receipt" key={index} onSubmit={async event=>{
+      const form=event.currentTarget;
+      if (await save({...values(event),index,action:current?"edit":"product"},current?"Cambios guardados.":"Producto creado. Registra las existencias en Inventario.")) {
+        setIndex(-1);
+        form.reset();
+      }
     }}>
-      <h2>Nuevo producto</h2>
-      <label>{b.id === "ropa" ? "Prenda y talla" : "Nombre"}<input required name="label" maxLength={48} /></label>
-      <label>Categoría<input required name="category" list="categories" maxLength={48} /></label>
-      <datalist id="categories">{[...new Set(items.map(i => i.category))].map(c => <option key={c}>{c}</option>)}</datalist>
-      <label>Precio en COP<input type="number" required name="price" min="1" max="10000000" /></label>
-      <label>Alertar al llegar a<input type="number" required name="minimum" defaultValue="5" min="0" max="9999" /></label>
-      {b.id === "panaderia" && <label><input type="checkbox" name="baked" /> Se prepara en el horno</label>}
-      <button disabled={busy}>Agregar al catálogo</button>
+      <h2>{current ? "Editar "+current.label : food ? "Nuevo plato" : "Nuevo producto"}</h2>
+      <label>{b.id==="ropa"?"Prenda y talla":"Nombre"}<input required name="label" defaultValue={current?.label} maxLength={48} /></label>
+      <label>Categoría<input required name="category" defaultValue={current?.category} list="categories" maxLength={48} /></label>
+      <datalist id="categories">{[...new Set(items.map(i=>i.category))].map(c=><option key={c}>{c}</option>)}</datalist>
+      <label>{food?"Ingredientes y presentación":"Descripción"}<input name="description" defaultValue={current?.description} maxLength={120} /></label>
+      <label>Precio en COP<input type="number" required name="price" defaultValue={current?.price} min="1" max="10000000" /></label>
+      <label>Alertar al llegar a<input type="number" required name="minimum" defaultValue={current?.minimum??5} min="0" max="9999" /></label>
+      {b.id==="panaderia" && !current && <label><input type="checkbox" name="baked" /> Se prepara en el horno</label>}
+      <label><input type="checkbox" name="hidden" defaultChecked={current?.hidden} /> Pausar venta</label>
+      <button disabled={busy}>{current?"Guardar cambios":"Agregar al catálogo"}</button>
     </form>
   </div>;
 }
@@ -206,7 +324,7 @@ function Warehouse({items,trial,busy,save,production}: Context & {production:boo
 function Register({items,trial,business:b,busy,save,open}: Context) {
   const [cart,setCart] = useState<number[]>([]);
   const [member,setMember] = useState("");
-  const {visible,controls} = useProducts(items);
+  const {visible,controls} = useProducts(items.filter(i=>!i.hidden));
   const chosen = items.filter(i => cart[i.index]);
   const total = chosen.reduce((n,i) => n + i.price*cart[i.index],0);
   const food = b.id === "comida-rapida";
@@ -216,7 +334,7 @@ function Register({items,trial,business:b,busy,save,open}: Context) {
   return <div className="columns">
     <section className="box"><h2>{food ? "Carta" : "Productos"}</h2>{controls}
       {visible.map(i => <div className="row" key={i.index}>
-        <div><strong>{i.label}</strong><small>{money(i.price)} · {i.available} disponibles</small></div>
+        <div><strong>{i.label}</strong>{food && <small>{i.description}</small>}<small>{money(i.price)} · {i.available} disponibles</small></div>
         <div className="stepper">
           <button className="soft" aria-label={"Quitar " + i.label} disabled={!cart[i.index] || busy} onClick={() => adjust(i.index,-1)}>−</button>
           <b>{cart[i.index] || 0}</b>
@@ -241,9 +359,10 @@ function Register({items,trial,business:b,busy,save,open}: Context) {
         <option value="">Venta directa</option>
         {trial.records.gimnasio.map(r => r.id && <option key={r.id} value={r.id}>{r.customer} · {r.detail} · {r.date}</option>)}
       </select></label>}
-      {member ? <label><input type="checkbox" name="credit" /> Dejar pendiente en la cuenta del socio</label> :
+      {!member &&
         <label>{food ? "¿Para quién es?" : "Cliente"}<input name="customer" required maxLength={48} defaultValue={food ? "" : "Mostrador"} /></label>}
       {food && <label>Mesa e indicaciones<input required name="note" maxLength={48} placeholder="Mesa 4 · Sin cebolla" /></label>}
+      <label><input type="checkbox" name="credit" /> {member ? "Cargar a la cuenta del socio" : "Dejar pendiente de cobro"}</label>
       {!chosen.length && <p>Usa + para agregar productos.</p>}
       {chosen.map(i => <div className="row" key={i.index}><span>{cart[i.index]} × {i.label}</span>{money(cart[i.index]*i.price)}</div>)}
       <div className="row"><strong>Total COP</strong><h2>{money(total)}</h2></div>
@@ -262,7 +381,14 @@ function Services({business:b,trial,save,busy,preview}: Context) {
   const available = slots.filter(t => !rows.some(r => r.date === date && r.slot === t && r.status !== "Cancelada"));
   const actions: Record<string,string> = {Activo:"Registrar entrada", Reservada:"Pasar a silla", "En silla":"Finalizar", "En lista":"Registrar ingreso"};
   const visible = rows.map((row,index) => ({row,index})).filter(({row}) => row.customer.toLowerCase().includes(search.toLowerCase()));
-  if (barber) visible.sort((a,b) => (a.row.date+a.row.slot).localeCompare(b.row.date+b.row.slot));
+  if (barber) {
+    const priority:Record<string,number>={"En silla":0,Reservada:1,Finalizada:2,Cancelada:3};
+    visible.sort(({row:a},{row:b}) => {
+      const order=priority[a.status]-priority[b.status];
+      const byDate=(a.date+a.slot).localeCompare(b.date+b.slot);
+      return order || (priority[a.status]<2 ? byDate : -byDate);
+    });
+  }
   return <div className="columns">
     <form className="box" onSubmit={async event => {
       const form = event.currentTarget;
@@ -294,7 +420,7 @@ function Services({business:b,trial,save,busy,preview}: Context) {
           <strong>{r.customer}</strong>
           <p>{r.detail} · {money(r.price)}</p>
           <small>{gym ? "Vence " : ""}{r.date} {r.slot} · {gym ? r.visits+" entradas" : r.status}</small>
-          {gym && <small>Compras {money(sum(charges))} · Saldo {money(sum(charges.filter(c => c.status === "Por cobrar")))}</small>}
+          {gym && <small>Compras {money(sum(charges))} · Saldo {money(totalDue(charges))}</small>}
           {r.lastVisit && <small>Última entrada · {new Date(r.lastVisit).toLocaleString("es-CO",{timeZone:"America/Bogota"})}</small>}
           {r.email && <small>{r.phone} {r.email}{r.notified && " · Correo enviado"}</small>}
           {r.email && !r.notified && r.status === "Reservada" && (preview ?
@@ -314,16 +440,18 @@ function Services({business:b,trial,save,busy,preview}: Context) {
 function History({trial,busy,save}: Context) {
   const [search,setSearch] = useState("");
   const rows = orders(trial);
-  const pending = rows.filter(r => r.status === "Por cobrar");
+  const pending = rows.filter(r => balance(r)>0);
   return <section className="box">
     <h2>Historial · {rows.length}</h2>
-    {pending.length > 0 && <p>Por cobrar {money(sum(pending))}</p>}
+    {pending.length > 0 && <p>Por cobrar {money(totalDue(pending))}</p>}
     <input aria-label="Buscar ventas" placeholder="Buscar por cliente o producto" value={search} onChange={e => setSearch(e.target.value)} />
     {rows.map((r,index) => (r.customer+" "+r.detail).toLowerCase().includes(search.toLowerCase()) &&
       <article key={index}>
         <strong>{r.customer} · {money(r.price)}</strong>
         <p>{r.detail}</p>
         <small>{r.date} · {r.status} {r.note}</small>
+        <small>{balance(r) ? "Por cobrar "+money(balance(r)) : "Pago completo"}</small>
+        {r.receipts && r.receipts.length>0 && <details><summary>Abonos</summary>{r.receipts.map((p,i)=><small key={i}>{p.date} · {money(p.amount)}</small>)}</details>}
         {r.status === "Pendiente" && <button disabled={busy} onClick={() => save({action:"advance",index},"Pedido entregado.")}>Entregar</button>}
         {r.status === "Por cobrar" && <button disabled={busy} onClick={() => save({action:"settle",index},"Pago registrado.")}>Registrar pago</button>}
       </article>)}

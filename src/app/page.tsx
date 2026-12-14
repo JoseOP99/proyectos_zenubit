@@ -3,7 +3,7 @@
 import Panel from "./panel";
 import Image from "next/image";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { businesses, type Trial, type Business, seed, change } from "@/trial";
+import { businesses, type Trial, type Business } from "@/trial";
 
 const paths = {
   gimnasio: "M6 5v14M3 8v8m15-11v14m3-11v8M6 12h12M1 12h2m18 0h2",
@@ -162,7 +162,7 @@ export default function Home() {
             ready ? <Preview key={business.id} business={business} /> : <p>Cargando…</p>}
         </div>
       </>}
-      <footer><Icon name="clock" />{trial ? "Tu prueba vence el " + new Date(trial.expires).toLocaleString("es-CO",{timeZone:"America/Bogota"}) + " (Colombia)" : "Exploración libre · Los cambios se reinician al salir de la demo."}
+      <footer><Icon name="clock" />{trial ? "Tu prueba vence el " + new Date(trial.expires).toLocaleString("es-CO",{timeZone:"America/Bogota"}) + " (Colombia)" : "Exploración libre · Tus datos se conservan 48 horas en este navegador."}
         {local && <small>Prueba local en memoria</small>}
         <a className="creator" href="https://zenubit.com/" target="_blank" rel="noopener noreferrer">Creado por <strong>Zenubit</strong></a>
       </footer>
@@ -209,22 +209,59 @@ export default function Home() {
 
 
 function Preview({business}: {business: Business}) {
-  const [data,setData] = useState(() => seed("Exploración", ["Laura Ruiz","Mateo Díaz","Sara Gil"], business));
+  const [data,setData] = useState<Profile | null>(null);
+  const [local,setLocal] = useState(false);
   const [error,setError] = useState("");
-  async function request(input: Record<string, unknown>) {
-    const next = structuredClone(data);
-    try {
-      change(next,business,input);
-      setData(next);
+  const [busy,setBusy] = useState(false);
+  const pending = useRef(false);
+  const started = useRef(false);
+
+  async function request(input: Record<string,unknown>, silent = false) {
+    if (pending.current) return false;
+    if (!silent) {
+      pending.current = true;
+      setBusy(true);
       setError("");
+    }
+    try {
+      const response = await fetch("/api/trial", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({...input,preview:true,business:business.id,revision:data?.revision,expires:data?.expires})
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error);
+        return false;
+      }
+      setData(old => silent && old && old.expires === result.trial.expires && old.revision >= result.trial.revision ? old : result.trial);
+      setLocal(result.local);
       return true;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Revisa los datos.");
+    } catch {
+      setError("No se pudo conectar. Revisa tu conexión y vuelve a cargar.");
       return false;
+    } finally {
+      if (!silent) {
+        pending.current = false;
+        setBusy(false);
+      }
     }
   }
+  const refresh = useEffectEvent((silent:boolean) => {
+    if (!silent || !document.hidden) void request({action:"explore"},silent);
+  });
+  useEffect(() => {
+    if (!started.current) {
+      started.current = true;
+      refresh(false);
+    }
+    if (business.id !== "comida-rapida") return;
+    const timer = setInterval(() => refresh(true), 5000);
+    return () => clearInterval(timer);
+  },[business.id]);
+
   return <>
-    <div className="demoNotice">Exploración libre · Cambios temporales
+    <div className="demoNotice">
+      {data ? (local ? "Prueba local en memoria" : "Prueba guardada en Neon hasta el " + new Date(data.expires).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"})) : "Abriendo tu demo…"}
       <button onClick={async event => {
         const button = event.currentTarget;
         try {
@@ -233,7 +270,7 @@ function Preview({business}: {business: Business}) {
         } catch { window.prompt("Copia el enlace público", location.href); }
       }}>Compartir demo</button>
     </div>
-    {error && <p role="alert">{error}</p>}
-    <Panel business={business} trial={data} request={request} busy={false} preview />
+    {error && <div role="alert">{error}<button disabled={busy} onClick={() => request({action:"explore"})}>Volver a cargar</button></div>}
+    {data && <Panel key={data.expires} business={business} trial={data} request={request} busy={busy} preview />}
   </>;
 }

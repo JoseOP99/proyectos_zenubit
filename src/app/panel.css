@@ -21,11 +21,6 @@
 .operations .row>b { flex-shrink:0 }
 .operations .box>p { margin-top:12px }
 .notice { padding:14px; border-radius:12px; background:var(--tint); margin:12px 0; color:var(--ink) }
-.chart { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); align-items:end; gap:8px; margin:22px 0 }
-.chart>div { text-align:center; font-size:13px }
-.chart span { display:block; width:74%; max-width:42px; margin:6px auto; border-radius:7px 7px 2px 2px; background:var(--accent); opacity:.5 }
-.chart .peak { opacity:1 }
-.chart small { font-size:12px }
 .rank { margin-top:16px; display:grid; grid-template-columns:1fr auto; gap:5px; font-size:14px }
 .rank div { grid-column:1/-1; height:8px; background:var(--line); border-radius:8px; overflow:hidden }
 .rank div span { display:block; background:var(--accent); height:100% }
@@ -61,4 +56,62 @@
   .stepper { gap:4px }
   .operations input,.operations select { min-width:0; max-width:100% }
   nav button:last-child { min-width:0; max-height:58px; overflow:auto }
+}
+
+.dashHead,.between,.period,.payment,.legend {display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.dashHead {margin:25px 0 18px}
+.dashHead>div:first-child {margin-right:auto}
+.operations .dashHead h2 {font-size:clamp(24px,3vw,32px);line-height:1.1}
+.period {background:var(--panel);padding:4px;border-radius:12px;gap:2px;border:1px solid var(--line)}
+.period button {background:none;color:var(--muted);padding:8px 14px;font-size:14px;border-radius:8px}
+.period button[aria-pressed=true] {background:var(--tint);color:var(--ink)}
+.between {justify-content:space-between}
+.metrics>div:first-child {background:var(--accent);color:white;border-color:transparent}
+.metrics>div:first-child small {color:white}
+.metrics>div {display:flex;flex-direction:column;justify-content:space-between}
+.metrics strong {font-variant-numeric:tabular-nums}
+.insights {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px}
+.insights .box {padding:24px}
+.insights .actions {margin-top:18px}
+.insights .row {padding:12px 0;font-size:14px}
+.insights .row b {font-size:13px;max-width:48%;text-align:right}
+.cash select {width:auto;max-width:100%;padding:9px;font-size:14px;margin:0}
+.legend {font-size:14px;font-weight:600;margin-top:20px;color:var(--ink)}
+.legend span:nth-child(2) {color:#bd5823}
+.dark .legend span:nth-child(2) {color:#ffb473}
+.plot {height:180px;display:flex;justify-content:center;gap:2px;margin:28px 0 38px;
+background:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 25%)}
+.plot button {position:relative;flex:1;max-width:100px;align-items:end;height:100%;padding:0;gap:2px;background:transparent;border-radius:5px}
+.plot button[aria-pressed=true] {background:var(--tint)}
+.plot span {width:39%;max-width:32px;min-width:1px;background:var(--accent);border-radius:5px 5px 0 0}
+.plot span+span {background:#e59456}
+.plot small {position:absolute;bottom:-25px;left:50%;transform:translateX(-50%);font-size:12px}
+.cash .readout {font-size:14px;border-radius:10px;padding:12px;background:var(--tint);color:var(--ink)}
+.payment {align-items:end}
+.payment label {margin:12px 0 0}
+.categoryTitle {font-size:16px;color:var(--ink);margin:24px 0 8px}
+.productLine {width:100%;background:var(--panel);color:var(--ink);text-align:left;justify-content:space-between;border:1px solid var(--line);margin-bottom:8px;padding:14px}
+.productLine[aria-pressed=true],.productLine:hover {background:var(--tint);border-color:var(--accent)}
+.productLine span:last-child {flex-shrink:0;text-align:right}
+.productLine small {font-weight:400}
+.comida-rapida .productLine {border-left:4px solid var(--accent)}
+@media(max-width:960px) {
+  .insights {grid-template-columns:1fr}
+  .metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sections button {flex:1 1 21%}
+}
+@media(max-width:600px) {
+  .insights .box {padding:16px}
+  .dashHead>div:first-child {width:100%}
+  .period button {padding:8px;font-size:13px}
+  .dashHead>button {padding:12px;font-size:13px}
+  .metrics strong {font-size:clamp(17px,4.65vw,23px)}
+  .plot {height:150px}
+  .plot button {gap:1px}
+  .sections button {flex:1 1 29%;font-size:13px}
+  .payment label,.payment button {width:100%}
+  .insights .row b {white-space:normal}
+  .operations .row {flex-wrap:wrap}
+  .operations .row>div:first-child {min-width:0;flex:1 1 120px}
+  .cash select {width:100%}
 }
