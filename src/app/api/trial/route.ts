@@ -1,10 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse, connection } from "next/server";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { purgeExpired } from "@/db/cleanup";
 import { getDb } from "@/db";
 import { examples, sessions } from "@/db/schema";
-import { businesses, change, nameOf, seed, upgrade } from "@/trial";
+import { businesses, change, nameOf, seed, upgrade, menuView } from "@/trial";
 
 const local = process.env.NODE_ENV === "development" && process.env.DEMO_MEMORY === "1";
 type Session = typeof sessions.$inferSelect;
@@ -52,6 +52,17 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return fail("Solicitud inválida");
   try {
+    if (body.action === "menu") {
+      const key = body.key;
+      if (typeof key !== "string" || !/^[0-9a-f]{32}$/.test(key)) return fail("Enlace inválido.");
+      const session = local ? [...cache.values()].find(s=>s.data.menuKey===key) :
+        (await getDb().select().from(sessions).where(and(
+          sql`${sessions.data}->>'menuKey' = ${key}`, gt(sessions.expires,new Date())
+        )).limit(1))[0];
+      const data = current(session)?.data;
+      if (!data || !["panaderia","comida-rapida"].includes(data.business)) return fail("Esta carta ya no está disponible.",404);
+      return NextResponse.json(menuView(data), {headers:{"Cache-Control":"no-store"}});
+    }
     if (body.action === "logout") {
       const response = respond();
       response.cookies.delete("zen_trial");
@@ -112,7 +123,18 @@ export async function POST(request: NextRequest) {
     const business = businesses.find(b => b.id === body.business);
     if (!business || business.id !== row.data.business) return fail("Cuenta asignada a otro negocio.", 403);
     const data = structuredClone(row.data);
-    if (body.action === "notify") {
+    if (body.action === "publishMenu" || body.action === "closeMenu") {
+      if (!["panaderia","comida-rapida"].includes(data.business)) return fail("Negocio sin carta.");
+      if (body.action === "closeMenu") {
+        delete data.menuKey;
+        delete data.menuPhone;
+      } else {
+        const phone = String(body.phone ?? "").replace(/[ +()-]/g,"");
+        if (phone && (publicMode || !/^[1-9]\d{7,14}$/.test(phone))) return fail("Usa el número del negocio con indicativo en un perfil privado.");
+        data.menuPhone = phone || undefined;
+        data.menuKey ??= randomBytes(16).toString("hex");
+      }
+    } else if (body.action === "notify") {
       if (publicMode) return fail("El envío requiere acceso privado.",403);
       const entry = data.records.barberia?.[body.index];
       if (business.id !== "barberia" || !Number.isInteger(body.index) || !entry?.email || !entry.id ||

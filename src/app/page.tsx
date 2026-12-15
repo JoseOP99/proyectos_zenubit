@@ -1,5 +1,6 @@
 "use client";
 
+import PublicMenu from "./menu";
 import Panel from "./panel";
 import Image from "next/image";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -24,13 +25,13 @@ function Icon({ name }: { name: keyof typeof paths }) {
 }
 type Profile = Trial & { revision: number; expires: string };
 function backdrop(id: Business["id"]) {
-  if (id === "ropa") return "radial-gradient(ellipse at 80% 30%,#8c839e,#494153 55%,#221d2b)";
-  if (id === "discoteca") return "linear-gradient(118deg,#12102f 24%,#623784 54%,#25254c 75%,#116467)";
+  if (id === "ropa" || id === "discoteca") return "url(/"+id+".jpg)";
   return "url(/" + id + ".webp)";
 }
 
 
 export default function Home() {
+  const [menu,setMenu]=useState("");
   const [dark, setDark] = useState(false);
   const [code, setCode] = useState("");
   const [filter, setFilter] = useState("Todas");
@@ -67,6 +68,7 @@ export default function Home() {
 
   useEffect(() => {
     const sync = () => {
+      setMenu(location.hash.match(/^#carta=([a-f0-9]{32})$/)?.[1]||"");
       setBusiness(businesses.find(b => b.id === location.hash.slice(1)));
       window.scrollTo(0, 0);
       setError("");
@@ -122,9 +124,11 @@ export default function Home() {
     setCode("");
     dialog.current?.showModal();
   }
-  return <div className={dark ? "site dark" : "site"}>
+  if(menu) return <PublicMenu key={menu} token={menu}/>;
+  return <div className={"site"+(dark?" dark":"")+(business?" studio "+business.id:"")}>
     <header><nav>
       <a href="#" className="logo"><Image className="mark" src="/zenubit.webp" alt="" width={36} height={36} unoptimized />Zenubit</a>
+      {business && <a href="#" className="back">← Demos</a>}
       <button className="theme" aria-label={dark ? "Modo claro" : "Modo oscuro"} onClick={() => {
         localStorage.theme = dark ? "light" : "dark";
         setDark(!dark);
@@ -135,8 +139,8 @@ export default function Home() {
       {error && <p role="alert">{error}</p>}
       {!business ? <>
         <section className="intro">
-          <div><h1>Explora las demos<span>.</span></h1>
-            <p>Elige un negocio y prueba su aplicación con datos de ejemplo.</p></div>
+          <div><h1>Elige tu negocio<span>.</span></h1>
+            <p>Prueba las ventas, la caja y el día a día de cada negocio.</p></div>
           <div className="filters" hidden={!!trial}>{["Todas", "Servicios", "Gastronomía", "Comercio"].map(label =>
             <button key={label} aria-pressed={filter === label} onClick={() => setFilter(label)}>
               {label === "Todas" && <Icon name="grid" />}{label}
@@ -150,13 +154,8 @@ export default function Home() {
             <span className="arrow"><Icon name="arrow" /></span>
           </a>)}</section>
       </> : <>
-        <a className="back" href="#">← Todas las demos</a>
         <div className={"workspace " + business.id}>
-          <section className="banner" style={{backgroundImage: "linear-gradient(90deg,#090909ed,transparent)," + backdrop(business.id)}}>
-            <span><Icon name={business.id} />{business.title}</span>
-            <h1>{business.brand}</h1>
-            <p>{business.description}</p>
-          </section>
+          <div className="identity"><span className="avatar"><Icon name={business.id}/></span><div><h1>{business.brand}</h1><small>{business.title}</small></div></div>
           {trial?.business === business.id ? <Panel key={business.id} business={business} trial={trial} busy={busy} request={request} /> :
             trial ? <a className="box" href={"#" + trial.business}>Volver a mi negocio</a> :
             ready ? <Preview key={business.id} business={business} /> : <p>Cargando…</p>}
@@ -261,7 +260,7 @@ function Preview({business}: {business: Business}) {
 
   return <>
     <div className="demoNotice">
-      {data ? (local ? "Prueba local en memoria" : "Prueba guardada en Neon hasta el " + new Date(data.expires).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"})) : "Abriendo tu demo…"}
+      {data ? (local ? "Prueba local" : "Demo de 48 h") : "Abriendo tu demo…"}
       <button onClick={async event => {
         const button = event.currentTarget;
         try {
@@ -271,6 +270,7 @@ function Preview({business}: {business: Business}) {
       }}>Compartir demo</button>
     </div>
     {error && <div role="alert">{error}<button disabled={busy} onClick={() => request({action:"explore"})}>Volver a cargar</button></div>}
+    {!data && !error && <div className="skeleton" aria-label="Cargando tablero" role="status"/>}
     {data && <Panel key={data.expires} business={business} trial={data} request={request} busy={busy} preview />}
   </>;
 }

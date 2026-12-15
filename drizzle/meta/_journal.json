@@ -15,6 +15,13 @@
       "when": 1797196120477,
       "tag": "0001_crazy_blue_shield",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797358423905,
+      "tag": "0002_menu_publico",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,7 @@
 Documento vivo. Es el punto de entrada para cualquiera (persona o agente) que
 retome el proyecto. Actualizar al cerrar cada tarea.
 
-Ultima actualizacion: 2026-12-14
+Última actualización del 15 de diciembre de 2026
 
 ---
 
@@ -25,7 +25,7 @@ Zenubit reúne seis aplicaciones de demostración en Next.js 16, con perfiles te
 | App Next.js 16 (App Router, TS, Tailwind v4) | OK, corre con `npm run dev` |
 | `npm run build` | OK |
 | `npm run lint` | OK, sin avisos |
-| Neon | Tablas y ejemplos creados desde SQL Editor. Escritura y limpieza comprobadas. El proceso local de Codex recibió EACCES al conectar directamente. |
+| Neon | Tres migraciones registradas en Drizzle. Lectura y escritura verificadas desde Next.js en local. |
 | Modelo de datos | Esquema zenubit_demo con sessions y examples |
 | Interfaz | Galería adaptable con filtros, tema claro y oscuro y seis demos |
 | Deploy en Vercel | Sitio existente en https://proyectos-zenubit.vercel.app |
@@ -51,7 +51,16 @@ src/
   app/
     layout.tsx          idioma y metadatos
     page.tsx            galería, perfiles y paneles por negocio
-    globals.css         temas, tarjetas y estilos adaptables
+    globals.css         temas, galería y estilos base
+    panel.tsx           caja, servicios, cocina, inventario, catálogo y cuentas
+    bakery.tsx          producción, recetas e insumos
+    insights.tsx        operación por negocio, indicadores visuales y gráficos
+    menu.tsx            enlace para clientes y revisión de pedidos
+    panel.css           distribución de controles y formularios
+    studio.css          panel adaptable, navegación, carta y movimiento reducido
+    api/trial/route.ts  control de sesión y operaciones
+  trial.ts              reglas de negocio, ejemplos y actualización de perfiles
+tests/trial.test.mjs    pruebas de dominio con Node 24
     api/health/route.ts GET /api/health: prueba la conexion a Neon
   db/
     index.ts            getSql() y getDb(). Inicializacion perezosa:
@@ -74,6 +83,7 @@ AGENTS.md               lo regenera `next dev`. Se commitea tal cual
 npm run dev          # desarrollo -> http://localhost:3000
 npm run build        # build de produccion
 npm run lint         # eslint
+node --experimental-strip-types --test tests/trial.test.mjs
 npm run db:studio    # explorador visual de la base
 ```
 
@@ -100,7 +110,7 @@ NODE_OPTIONS=--use-system-ca npm install <paquete>
 
 ---
 
-## 5. Que falta
+## 5. Funcionamiento y configuración pendiente
 
 ### Accesos de prueba
 
@@ -114,23 +124,41 @@ Los tableros incluyen hoy, 7 y 30 días según la fecha de Colombia. Las ventas 
 
 Las seis demos incluyen tablero de siete días, filtro por referencia, ranking, alertas por mínimo, inventario y alta de productos. Los ejemplos están en src/trial.ts y la interfaz en src/app/panel.tsx y panel.css. Cada perfil nuevo comienza con 65 ventas simuladas, ejemplos de gastos y saldos pendientes. El catálogo permite editar precios y pausar ventas. La carta guarda las descripciones de los platos. Los registros anteriores mantienen los importes originales.
 
-- Panadería. Iniciar una tanda en Producción aumenta las unidades en horno. Terminarla las pasa al inventario. Las compras de bebidas y lácteos entran por Inventario. Mostrador descuenta las unidades al registrar el pedido.
-- Gimnasio. En Socios se registran pagos simulados y entradas. Tienda permite asociar productos a un pase y dejar un saldo que se liquida en Cuentas.
-- Barbería. Agenda permite reservar, cancelar, pasar a silla y finalizar. El modo libre ofrece una vista previa del correo. Para habilitar Enviar confirmación en perfiles privados, configurar RESEND_API_KEY y BOOKING_FROM con un remitente verificado en Resend y redesplegar. Verificar con un destinatario de prueba autorizado. El envío es manual y usa la cita como clave de idempotencia.
+- Panadería. En Producción, revisar las recetas por pieza y las existencias de insumos en gramos. Cada tanda reserva y descuenta su consumo una vez al iniciarse. Pasa por amasado, fermentación, horno y enfriado. Al cerrar la tanda, solo las piezas aptas pasan a vitrina. La diferencia se registra como pérdida de tanda. Inventario permite registrar bajas posteriores con motivo, recibir bebidas y lácteos y filtrar por mínimo. Las recetas y fotos son ejemplos. Los productos nuevos de horno requieren guardar una receta. Las tandas antiguas se recuperan en la fase de horno sin volver a descontar ingredientes.
+- Plan de horneado. La sugerencia es el mínimo más la venta diaria media de los siete días completos anteriores, redondeada hacia arriba, menos existencias y unidades en proceso. Si el resultado es negativo se toma cero. Es una ayuda editable. Los costos de compra se registran en Gastos.
+- Gimnasio. En Socios se registran pagos simulados y entradas. Renovar pase mantiene visitas, compras y pagos. Un plan vigente se extiende a partir del vencimiento. Un pase vencido se reactiva hoy. Tienda permite asociar productos a un pase y dejar un saldo que se liquida en Cuentas.
+- Barbería. Agenda permite reservar desde hoy hasta 30 días, cancelar, registrar inasistencia a partir de la hora reservada, pasar a silla y finalizar. El modo libre ofrece una vista previa del correo. Para habilitar Enviar confirmación en perfiles privados, configurar RESEND_API_KEY y BOOKING_FROM con un remitente verificado en Resend y redesplegar. Verificar con un destinatario de prueba autorizado. El envío es manual y usa la cita como clave de idempotencia.
 - Comida rápida. Abrir el mismo enlace privado en dos dispositivos, uno en Mesas y otro en Cocina. Confirmar el pedido para descontar existencias y enviarlo a cocina. La cola se actualiza cada cinco segundos. El contador resalta esperas de quince minutos. El inventario cuenta porciones de carta.
-- Ropa. Crear una referencia por prenda y talla, asignar categoría y registrar entradas antes de vender.
-- Discoteca. Registrar entradas e ingresos y llevar ventas del bar.
+- Ropa. Escribir nombre y talla por separado. El catálogo combina ambos en una referencia con inventario propio. Usar la misma categoría para agrupar las tallas de una prenda.
+- Discoteca. El turno de puerta comienza a las 06:00 de Colombia y cambia al día siguiente a esa misma hora. La fecha de pago se conserva para caja. La lista y la validación de entradas distinguen turnos. Para las boletas anteriores sin turno guardado se usa la fecha original.
 - POST y GET en src/app/api/trial/route.ts. Perfil por navegador mediante cookie HttpOnly con token aleatorio. Neon guarda su SHA-256, vencimiento, revisión y estado JSONB por negocio. Las escrituras comparan revisión para evitar sobrescribir otra pestaña. Un conflicto requiere recargar.
-- Vencimiento fijo de 48 horas y límites por perfil de 60 referencias, 500 movimientos, 200 ventas y 150 registros de servicios o ingresos, incluidos los ejemplos. Al alcanzar el límite se bloquean nuevas altas. El usuario puede cerrar sesión y volver a entrar con su enlace. El acceso caduca aunque la limpieza física siga pendiente.
+- Vencimiento fijo de 48 horas y límites por perfil de 60 referencias, 500 movimientos ordinarios (se permite terminar tandas abiertas), 150 tandas, 250 entradas de insumos, 30 renovaciones por pase, 200 ventas y 150 registros de servicios o ingresos, incluidos los ejemplos. Al alcanzar el límite se bloquean nuevas altas. El usuario puede cerrar sesión y volver a entrar con su enlace. El acceso caduca aunque la limpieza física siga pendiente.
 - En PowerShell, npm run dev usa Neon por defecto. Para pruebas aisladas, definir $env:DEMO_MEMORY='1' antes de npm run dev. Los datos en memoria se pierden al reiniciar y esta opción sólo funciona en desarrollo. Volver a Neon con Remove-Item Env:DEMO_MEMORY y reiniciar.
-- Se probaron por HTTP en memoria la emisión, el ingreso, la lectura de datos asignados, una operación por cada uno de los seis negocios, el rechazo de escrituras entre negocios y el cierre de sesión. Falta validar desde Next.js contra Neon en un entorno con acceso de red.
-- El 13 de diciembre se aplicó el DDL en SQL Editor de Neon, rama production. Se comprobaron tres ejemplos y se insertó y eliminó una sesión vencida artificial. Para registrar las migraciones en el historial de Drizzle, ejecutar npm run db:migrate con acceso de red. Las dos migraciones iniciales toleran tablas ya creadas y conservan las filas existentes.
+- Se probaron por HTTP en memoria la emisión, el ingreso, la lectura de datos asignados, una operación por cada uno de los seis negocios, el rechazo de escrituras entre negocios y el cierre de sesión. El 15 de diciembre se verificaron también en Next.js con Neon la apertura de una sesión, el registro de una tanda, la lectura posterior, la consulta por enlace y la revocación. Las sesiones de comprobación se eliminaron. Se probó el rechazo de una revisión obsoleta en una transacción de Neon.
+- El historial de Drizzle incluye las tres migraciones del proyecto. La migración 0002_menu_publico añade un índice único parcial por sessions.data->>'menuKey'. La clave de carta se genera al habilitarla y es distinta de la clave de sesión. No hace falta volver a aplicar la migración en esta base.
+
+### Carta para el cliente
+
+1. En Panadería → Catálogo o Comida rápida → Carta, pulsar **Habilitar enlace** y después **Abrir menú** o **Copiar enlace**. Para compartirlo fuera del equipo, usar el sitio una vez desplegado.
+2. La exploración libre permite elegir el destinatario en WhatsApp. Solo el perfil privado puede fijar un número público del negocio con indicativo. El enlace se desactiva manualmente o al vencer la sesión de 48 horas. Cualquier persona con el enlace puede consultar precios, productos activos, disponibilidad limitada a 99 unidades por producto y el teléfono público configurado.
+3. El cliente arma el carrito y elige recogida o domicilio. El envío queda por confirmar. Al revisar se vuelven a consultar precios y disponibilidad. Nombre, dirección e indicaciones se usan en el borrador del navegador. El cliente pulsa el enlace para abrir WhatsApp y confirma allí el envío.
+4. El mensaje requiere confirmación del negocio. Registrar el pedido aceptado en Mostrador o Mesas para afectar caja, existencias y, en comida rápida, cocina. Compartir demo abre un espacio de prueba separado. El enlace de administración da acceso al perfil y debe mantenerse privado.
+
+### Referencias de diseño y operación
+
+Se estudiaron las capturas de paneles y navegación y el recorrido del menú de Baguetto en el video compartido. La interfaz tiene componentes propios y usa fotografías ilustrativas locales.
+
+- [shadcn-admin](https://github.com/satnaing/shadcn-admin) y [Tremor Dashboard](https://github.com/tremorlabs/template-dashboard-oss) para jerarquía del tablero y navegación.
+- [Cybake](https://cybake.com/bakery-software/in-store-bakery/production-planning/) y [ERPNext](https://docs.frappe.io/erpnext/scrap-management) para el plan de producción por tandas y el desperdicio.
+- [Comanda](https://github.com/Softsoto/comanda) para la carta y la revisión antes de WhatsApp.
+- [Shopify](https://help.shopify.com/en/manual/products/variants), [Fresha](https://www.fresha.com/en-GB/help-center/knowledge-base/calendar/101226-mark-appointments-as-no-shows), [Gymdesk](https://docs.gymdesk.com/en/help/docs/member-settings) y [Eventbrite](https://www.eventbrite.com/features/check-in-app/) para variantes, inasistencias, membresías e ingreso.
+- Las imágenes nuevas de la galería y de productos de muestra se sirven desde public. [Origen de las fotos](FOTOS.md).
 
 ### Deploy
 - [ ] Verificar el despliegue de main en el proyecto existente de Vercel.
 - [ ] Cargar `DATABASE_URL` y `DATABASE_URL_UNPOOLED` en las env vars del
       proyecto, para Production, Preview y Development
-- [ ] Primer deploy y verificar `/api/health` en la URL publica
+- [ ] Después de desplegar, verificar `/api/health` en la URL publica
 
 - Configurar CRON_SECRET en Vercel. vercel.json programa GET /api/trial/cleanup cada día a las 08 UTC con autorización Bearer. También se purgan sesiones al emitir accesos. Sin actividad, el borrado físico espera la siguiente ejecución diaria tras el vencimiento.
 - Confirmar el dominio antes de configurar DNS. El dominio mencionado fue xenowit.com. El crédito del pie enlaza a https://zenubit.com/. El encabezado y la pestaña usan los recursos de JoseOP99/zenubit.
