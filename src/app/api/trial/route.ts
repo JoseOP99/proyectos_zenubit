@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse, connection } from "next/server";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { purgeExpired } from "@/db/cleanup";
+import { allow, clientOf, type Quota } from "@/db/limits";
 import { getDb } from "@/db";
 import { examples, sessions } from "@/db/schema";
 import { businesses, change, nameOf, seed, upgrade, menuView, menuPhone } from "@/trial";
@@ -11,6 +12,13 @@ type Session = typeof sessions.$inferSelect;
 const cache = new Map<string, Session>();
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+// Cuanto cuesta cada accion: crear sesiones y probar claves se limitan fuerte.
+function quotaOf(action: unknown): Quota {
+  if (action === "issue" || action === "login") return "secret";
+  if (action === "explore" || action === "start") return "create";
+  return "write";
+}
 function respond(row?: Session) {
   const trial = row && { ...row.data, revision: row.revision, expires: row.expires };
   return NextResponse.json({ trial: trial ?? null, local }, { headers: { "Cache-Control": "private, no-store" } });
@@ -52,6 +60,11 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return fail("Solicitud inválida");
   try {
+    const limit = await allow(quotaOf(body.action), clientOf(request), local);
+    if (!limit.ok) return NextResponse.json(
+      { error: "Demasiadas peticiones. Intenta de nuevo en un rato." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
+    );
     if (body.action === "menu") {
       const key = body.key;
       if (typeof key !== "string" || !/^[0-9a-f]{32}$/.test(key)) return fail("Enlace inválido.");

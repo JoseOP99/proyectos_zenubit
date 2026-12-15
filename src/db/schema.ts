@@ -18,3 +18,11 @@ export const examples = demos.table("examples", {
   position: integer().primaryKey(),
   customer: text().notNull(),
 });
+
+// Conteo de peticiones por IP y ventana de tiempo. Cada ventana crea su propia
+// fila; las vencidas las borra purgeExpired().
+export const attempts = demos.table("attempts", {
+  bucket: text().primaryKey(),
+  hits: integer().notNull().default(0),
+  expires: timestamp({ withTimezone: true }).notNull(),
+}, table => [index("attempts_expiry").on(table.expires)]);

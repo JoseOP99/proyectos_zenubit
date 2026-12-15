@@ -54,8 +54,9 @@ src/
     globals.css
   trial.ts          negocios, datos iniciales y reglas de negocio
   db/
+    limits.ts       allow(): limite de peticiones por IP, contado en Neon
     index.ts        cliente: exporta `getDb()` (Drizzle) y `getSql()` (query cruda)
-    schema.ts       esquema `zenubit_demo`: tablas `sessions` y `examples`
+    schema.ts       esquema `zenubit_demo`: `sessions`, `examples` y `attempts`
     cleanup.ts      purgeExpired(): borra sesiones vencidas
 drizzle/            migraciones SQL generadas (no editar a mano)
 drizzle.config.ts   config de drizzle-kit
@@ -84,12 +85,31 @@ Flujo de cambios en el esquema:
 
 Usar `npm run db:push` solo para prototipar; en lo que vaya a produccion, migraciones.
 
+## Seguridad
+- **Limite de peticiones** (`src/db/limits.ts`): por IP y ventana fija, contado
+  en la tabla `attempts` porque en Vercel cada peticion puede caer en otra
+  instancia y un contador en memoria no se compartiria. Cupos: 10 por 10 min
+  para `issue` y `login` (fuerza bruta), 12 por hora para `explore` y `start`
+  (crean filas), 240 por hora para el uso normal. Al pasarse responde 429 con
+  `Retry-After`. `purgeExpired()` borra los contadores vencidos.
+- **Cabeceras** (`next.config.ts`): CSP propia sin terceros, `frame-ancestors
+  'none'`, nosniff, `Referrer-Policy`, `Permissions-Policy` y HSTS. El CSP
+  necesita `'unsafe-inline'` porque Next inyecta estilos y datos en linea;
+  `'unsafe-eval'` solo en desarrollo. Si algun dia se carga algo de otro
+  dominio (fuentes, analitica), hay que agregarlo al CSP o se bloquea.
+- **`/api/health`** responde solo `{ok:true}` o 503: ni version del motor ni
+  detalle del error, que solo sirven a quien busque vulnerabilidades conocidas.
+- El acceso privado se emite con `TRIAL_ADMIN_SECRET` (accion `issue`) y se
+  canjea con el codigo de 64 hex (accion `login`). No hay usuarios: quien tiene
+  la clave administra.
+
 ## Comandos
 ```bash
 npm run dev          # desarrollo
 npm run build        # build de produccion
 npm run lint         # eslint
 npm run db:studio    # explorador de la base
+npm test             # pruebas del dominio (node --test)
 ```
 
 ## Nota del entorno (Windows)
