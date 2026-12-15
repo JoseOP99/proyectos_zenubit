@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { businesses, change, inventory, menuView, bakePlan, orders, clubNight, seed, upgrade, day, balance } from "../src/trial.ts";
+import { barbers, dayBook, freeSlots, menuPhone, onMenu, businesses, change, inventory, menuView, bakePlan, orders, clubNight, seed, upgrade, day, balance } from "../src/trial.ts";
 
 function example(id="panaderia"){
   const b=businesses.find(b=>b.id===id);
@@ -72,12 +72,12 @@ test("la carta excluye caja, contactos, movimientos, enlaces y productos pausado
   data.menuKey="secreto";
   data.products[1].hidden=true;
   const menu=menuView(data);
-  assert.deepEqual(Object.keys(menu).sort(),["business","items","phone"]);
+  assert.deepEqual(Object.keys(menu).sort(),["business","items","phone","point"]);
   assert.ok(!menu.items.some(i=>i.index===1));
   assert.deepEqual(Object.keys(menu.items[0]).sort(),["available","category","description","index","label","price"]);
 });
 
-test("cocina, abonos y protección de existencias",()=>{
+test("cocina y abonos sin descontar hamburguesas",()=>{
   const {data,act}=example("comida-rapida");
   const cart=data.products.map((_,i)=>Number(i===0));
   const count=inventory(data)[0].available;
@@ -87,7 +87,7 @@ test("cocina, abonos y protección de existencias",()=>{
     act({action:"advance",index:0});
     assert.equal(row.status,state);
   }
-  assert.equal(inventory(data)[0].available,count-1);
+  assert.equal(inventory(data)[0].available,count);
   act({action:"payment",index:0,amount:1000});
   assert.equal(balance(row),row.price-1000);
   assert.throws(()=>act({action:"payment",index:0,amount:row.price}));
@@ -96,8 +96,8 @@ test("cocina, abonos y protección de existencias",()=>{
 test("control de citas, pases vencidos y reingresos",()=>{
   const salon=example("barberia");
   assert.throws(()=>salon.act({action:"absent",index:0}));
-  const {slot,date}=salon.data.records.barberia[0];
-  const book={action:"add",item:0,customer:"Ana",slot,date};
+  const {slot,date,barber}=salon.data.records.barberia[0];
+  const book={action:"add",item:0,customer:"Ana",slot,date,barber};
   assert.throws(()=>salon.act(book));
   salon.act({action:"cancel",index:0});
   salon.act(book);
@@ -137,4 +137,64 @@ test("una talla nueva tiene stock propio",()=>{
   assert.equal(data.products.at(-1).label,"Camiseta · XL");
   assert.equal(inventory(data).at(-1).available,0);
   assert.throws(()=>act(product));
+});
+
+test("disponibilidad diaria y productos en pausa permanente",()=>{
+  const {data,act,b}=example("comida-rapida");
+  assert.equal(data.moves.length,0);
+  assert.equal(menuView(data).items.length,data.products.length);
+  assert.ok(menuView(data).items.every(i=>i.available===null));
+  const cart=data.products.map((_,i)=>i===0?15:0);
+  const sale=()=>act({action:"sale",cart,customer:"Sara"});
+  sale();sale();
+  assert.equal(menuView(data).items.length,data.products.length);
+  act({action:"availability",index:0,date:day(),enabled:false});
+  assert.throws(sale,/disponible/);
+  assert.ok(!menuView(JSON.parse(JSON.stringify(data))).items.some(i=>i.index===0));
+  assert.ok(onMenu(data.products[0],day(1)));
+  act({action:"edit",index:0,...data.products[0],price:25000});
+  assert.equal(onMenu(data.products[0]),false);
+  data.products[1].hidden=true;
+  act({action:"availability",date:day(),all:true,enabled:true});
+  assert.equal(onMenu(data.products[1]),false);
+  sale();
+  assert.throws(()=>act({action:"move",index:0,count:1,kind:"Entrada"}));
+  act({action:"product",label:"Malteada",price:8500,category:"Bebidas"});
+  assert.equal(menuView(data).items.at(-1).label,"Malteada");
+  assert.equal(upgrade(data,b).products.length,data.products.length);
+  assert.throws(()=>example("panaderia").act({action:"availability",index:0,date:day(),enabled:false}));
+  assert.equal(menuPhone("300 000 0000"),"573000000000");
+  assert.throws(()=>menuPhone("123"));
+});
+
+test("misma franja con dos profesionales, sin duplicar hora por barbero",()=>{
+  const {data,act}=example("barberia");
+  const input={action:"add",item:0,customer:"Ana",date:day(12),slot:"09:00"};
+  act({...input,barber:barbers[0]});
+  assert.ok(!freeSlots(data.records.barberia,input.date,barbers[0]).includes(input.slot));
+  assert.throws(()=>act({...input,barber:barbers[0]}));
+  assert.throws(()=>act({...input,barber:"Desconocido"}));
+  act({...input,barber:barbers[1]});
+  act({action:"cancel",index:0});
+  assert.ok(freeSlots(data.records.barberia,input.date,barbers[1]).includes(input.slot));
+});
+
+test("cierre de los seis negocios, abono y conservación del corte previo",()=>{
+  for (const {id} of businesses) {
+    const {data,act}=example(id);
+    const {summary}=dayBook(data);
+    const expected=100000000+summary.income-summary.spent;
+    const close={action:"closeDay",opening:100000000,counted:expected-1000,date:day()};
+    assert.throws(()=>act({...close,date:day(-1)}));
+    assert.throws(()=>act({...close,counted:""}));
+    act(close);
+    assert.equal(data.closings[0].difference,-1000);
+    assert.throws(()=>act(close));
+    const index=orders(data).findIndex(r=>balance(r)>0);
+    act({action:"payment",index,amount:500});
+    assert.equal(dayBook(data).summary.income,summary.income+500);
+    act(close);
+    assert.equal(data.closings[0].difference,-1500);
+    assert.equal(data.closings[1].difference,-1000);
+  }
 });

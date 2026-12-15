@@ -1,8 +1,10 @@
 import {useState} from "react";
-import {bakePlan, clubNight, nightOf, day, orders, phases, slots, colombiaTime} from "@/trial";
+import {bakePlan, clubNight, nightOf, day, orders, phases, barbers, freeSlots} from "@/trial";
 import type {Context} from "./panel";
 
 const icons={
+  eye:"M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  check:"M20 11v9H4V4h10M9 10l4 4 8-10",
   home:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   panel:"M3 4h18v16H3zM9 4v16",
   cart:"M2 4h3l3 12h11l3-9H6M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0m10 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
@@ -18,9 +20,9 @@ const icons={
   more:"M4 12h2m5 0h2m5 0h2"
 };
 export const links:Record<string,keyof typeof icons>={
-  Tablero:"home",Socios:"users",Tienda:"cart",Cuentas:"clock",Agenda:"date",Ventas:"clock",
+  "Cierre de caja":"wallet",Tablero:"home",Socios:"users",Tienda:"cart",Cuentas:"clock",Agenda:"date",Ventas:"clock",
   Mostrador:"cart",Producción:"oven",Pedidos:"clock",Mesas:"cart",Cocina:"oven",Historial:"clock",Caja:"cart",
-  Ingreso:"users",Bar:"cart",Inventario:"box",Carta:"menu",Catálogo:"menu",Deudas:"wallet",Gastos:"cash"
+  Ingreso:"users",Bar:"cart",Inventario:"box",Disponibilidad:"check",Carta:"menu",Catálogo:"menu",Deudas:"wallet",Gastos:"cash"
 };
 export function Glyph({name}:{name:string}) {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={icons[name as keyof typeof icons]}/></svg>;
@@ -92,8 +94,7 @@ export function Activity({business:b,trial,items,open}:Context) {
     case "barberia":{
       title="Disponibilidad";tab="Agenda";
       list=[0,1,2].map(n=>{
-        const booked=rows.filter(r=>r.date===day(n)&&r.status!=="Cancelada");
-        const free=slots.filter(t=>(n || t>colombiaTime())&&!booked.some(r=>r.slot===t));
+        const free=barbers.flatMap(barber=>freeSlots(rows,day(n),barber)).sort();
         return {name:n?dateLabel(day(n)):"Hoy",detail:free.length?"Próxima hora · "+free[0]:"Sin horas libres",value:free.length+" libres"};
       });
       note=rows.filter(r=>r.status==="En silla").length+" en silla · "+rows.filter(r=>r.date===today&&r.status==="No asistió").length+" inasistencias hoy";

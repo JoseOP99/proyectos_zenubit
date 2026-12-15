@@ -4,7 +4,7 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { purgeExpired } from "@/db/cleanup";
 import { getDb } from "@/db";
 import { examples, sessions } from "@/db/schema";
-import { businesses, change, nameOf, seed, upgrade, menuView } from "@/trial";
+import { businesses, change, nameOf, seed, upgrade, menuView, menuPhone } from "@/trial";
 
 const local = process.env.NODE_ENV === "development" && process.env.DEMO_MEMORY === "1";
 type Session = typeof sessions.$inferSelect;
@@ -128,10 +128,13 @@ export async function POST(request: NextRequest) {
       if (body.action === "closeMenu") {
         delete data.menuKey;
         delete data.menuPhone;
+        delete data.menuPoint;
       } else {
-        const phone = String(body.phone ?? "").replace(/[ +()-]/g,"");
-        if (phone && (publicMode || !/^[1-9]\d{7,14}$/.test(phone))) return fail("Usa el número del negocio con indicativo en un perfil privado.");
-        data.menuPhone = phone || undefined;
+        try {
+          if (publicMode && business.id!=="comida-rapida" && body.phone) return fail("Configura el número en un perfil privado.");
+          data.menuPhone=menuPhone(body.phone);
+          data.menuPoint=business.id==="comida-rapida" && body.point ? nameOf(body.point) : undefined;
+        } catch (error) { return fail(error instanceof Error ? error.message : "Revisa los datos del punto."); }
         data.menuKey ??= randomBytes(16).toString("hex");
       }
     } else if (body.action === "notify") {
@@ -147,7 +150,7 @@ export async function POST(request: NextRequest) {
         headers:{ Authorization:"Bearer " + key, "Content-Type":"application/json", "Idempotency-Key":"appointment-" + entry.id },
         body:JSON.stringify({
           from, to:[entry.email], subject:"Reserva confirmada · Barbería Zenubit",
-          text:"Hola, " + entry.customer + ". Tu cita de prueba con Fernando Mendoza quedó reservada para el " +
+          text:"Hola, " + entry.customer + ". Tu cita de prueba con " + (entry.barber??"Fernando Mendoza") + " quedó reservada para el " +
             entry.date + " a las " + entry.slot + " (hora de Colombia). Servicio: " + entry.detail + ". Duración: 45 minutos."
         }),
         signal:AbortSignal.timeout(8000)

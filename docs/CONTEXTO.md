@@ -56,6 +56,9 @@ src/
     bakery.tsx          producción, recetas e insumos
     insights.tsx        operación por negocio, indicadores visuales y gráficos
     menu.tsx            enlace para clientes y revisión de pedidos
+    availability.tsx    disponibilidad diaria de la carta
+    views.tsx           vista de cliente, agenda y cierre de caja
+    food.css            estilos de carta, disponibilidad, caja y agenda
     panel.css           distribución de controles y formularios
     studio.css          panel adaptable, navegación, carta y movimiento reducido
     api/trial/route.ts  control de sesión y operaciones
@@ -122,13 +125,14 @@ NODE_OPTIONS=--use-system-ca npm install <paquete>
 
 Los tableros incluyen hoy, 7 y 30 días según la fecha de Colombia. Las ventas corresponden al pedido registrado. La caja neta suma cobros de productos, abonos y servicios efectivamente registrados y resta los gastos. Las deudas son saldos de clientes pendientes de cobro. Los abonos se registran con la fecha de pago.
 
-Las seis demos incluyen tablero de siete días, filtro por referencia, ranking, alertas por mínimo, inventario y alta de productos. Los ejemplos están en src/trial.ts y la interfaz en src/app/panel.tsx y panel.css. Cada perfil nuevo comienza con 65 ventas simuladas, ejemplos de gastos y saldos pendientes. El catálogo permite editar precios y pausar ventas. La carta guarda las descripciones de los platos. Los registros anteriores mantienen los importes originales.
+Las seis demos incluyen tablero de siete días, filtro por referencia, ranking y alta de productos. Cinco usan inventario con alertas por mínimo. Comida rápida usa disponibilidad por día. Los ejemplos están en src/trial.ts y la interfaz en src/app/panel.tsx y panel.css. Cada perfil nuevo comienza con 65 ventas simuladas, ejemplos de gastos y saldos pendientes. El catálogo permite editar precios y pausar ventas. La carta guarda las descripciones de los platos. Los registros anteriores mantienen los importes originales.
 
 - Panadería. En Producción, revisar las recetas por pieza y las existencias de insumos en gramos. Cada tanda reserva y descuenta su consumo una vez al iniciarse. Pasa por amasado, fermentación, horno y enfriado. Al cerrar la tanda, solo las piezas aptas pasan a vitrina. La diferencia se registra como pérdida de tanda. Inventario permite registrar bajas posteriores con motivo, recibir bebidas y lácteos y filtrar por mínimo. Las recetas y fotos son ejemplos. Los productos nuevos de horno requieren guardar una receta. Las tandas antiguas se recuperan en la fase de horno sin volver a descontar ingredientes.
 - Plan de horneado. La sugerencia es el mínimo más la venta diaria media de los siete días completos anteriores, redondeada hacia arriba, menos existencias y unidades en proceso. Si el resultado es negativo se toma cero. Es una ayuda editable. Los costos de compra se registran en Gastos.
 - Gimnasio. En Socios se registran pagos simulados y entradas. Renovar pase mantiene visitas, compras y pagos. Un plan vigente se extiende a partir del vencimiento. Un pase vencido se reactiva hoy. Tienda permite asociar productos a un pase y dejar un saldo que se liquida en Cuentas.
-- Barbería. Agenda permite reservar desde hoy hasta 30 días, cancelar, registrar inasistencia a partir de la hora reservada, pasar a silla y finalizar. El modo libre ofrece una vista previa del correo. Para habilitar Enviar confirmación en perfiles privados, configurar RESEND_API_KEY y BOOKING_FROM con un remitente verificado en Resend y redesplegar. Verificar con un destinatario de prueba autorizado. El envío es manual y usa la cita como clave de idempotencia.
-- Comida rápida. Abrir el mismo enlace privado en dos dispositivos, uno en Mesas y otro en Cocina. Confirmar el pedido para descontar existencias y enviarlo a cocina. La cola se actualiza cada cinco segundos. El contador resalta esperas de quince minutos. El inventario cuenta porciones de carta.
+- Barbería. Elige fecha, barbero, hora y servicio. Para reservar basta el nombre. Teléfono y correo son opcionales. Los tres profesionales de demostración tienen turnos de 45 minutos dentro de las franjas predefinidas para los próximos 30 días, incluido hoy. El servidor evita dos citas simultáneas con el mismo profesional. Las citas anteriores se asignan a Fernando Mendoza. Se puede cancelar, registrar inasistencia a partir de la hora, pasar a silla y finalizar. La cita aparece como ingreso en caja y en ventas al finalizarse. El modo libre ofrece una vista previa del correo. Para habilitar Enviar confirmación en perfiles privados, configurar RESEND_API_KEY y BOOKING_FROM con un remitente verificado en Resend y redesplegar. Verificar con un destinatario de prueba autorizado. El envío es manual y usa la cita como clave de idempotencia.
+- Comida rápida. En Disponibilidad, cada casilla controla un plato o bebida en Mesas y en la carta pública. El modo Pantalla completa oculta la navegación, se sale con el botón o Escape. Al desmarcar un producto se guarda la fecha de Colombia en unavailableOn. Al día siguiente vuelve a la venta. Para una pausa indefinida, editar en Carta. Los productos nuevos están disponibles de inmediato. La gaseosa de ejemplo se añade al final en sesiones antiguas, conservando las posiciones del historial. Los movimientos antiguos permanecen en JSONB sin afectar ventas. El límite por pedido es 99 por producto.
+- En dos dispositivos con el mismo enlace privado, abrir Mesas en uno y Cocina en otro. Confirmar el pedido lo envía a la cocina. La cola se actualiza cada cinco segundos y resalta esperas de quince minutos.
 - Ropa. Escribir nombre y talla por separado. El catálogo combina ambos en una referencia con inventario propio. Usar la misma categoría para agrupar las tallas de una prenda.
 - Discoteca. El turno de puerta comienza a las 06:00 de Colombia y cambia al día siguiente a esa misma hora. La fecha de pago se conserva para caja. La lista y la validación de entradas distinguen turnos. Para las boletas anteriores sin turno guardado se usa la fecha original.
 - POST y GET en src/app/api/trial/route.ts. Perfil por navegador mediante cookie HttpOnly con token aleatorio. Neon guarda su SHA-256, vencimiento, revisión y estado JSONB por negocio. Las escrituras comparan revisión para evitar sobrescribir otra pestaña. Un conflicto requiere recargar.
@@ -137,10 +141,25 @@ Las seis demos incluyen tablero de siete días, filtro por referencia, ranking, 
 - Se probaron por HTTP en memoria la emisión, el ingreso, la lectura de datos asignados, una operación por cada uno de los seis negocios, el rechazo de escrituras entre negocios y el cierre de sesión. El 15 de diciembre se verificaron también en Next.js con Neon la apertura de una sesión, el registro de una tanda, la lectura posterior, la consulta por enlace y la revocación. Las sesiones de comprobación se eliminaron. Se probó el rechazo de una revisión obsoleta en una transacción de Neon.
 - El historial de Drizzle incluye las tres migraciones del proyecto. La migración 0002_menu_publico añade un índice único parcial por sessions.data->>'menuKey'. La clave de carta se genera al habilitarla y es distinta de la clave de sesión. No hace falta volver a aplicar la migración en esta base.
 
+### Administración y vista de cliente
+
+El botón del ojo abre una vista de prueba dentro del mismo panel y conserva el menú de administración. El botón Volver al panel regresa a la sección anterior. Esta vista es para demostraciones en pantalla. No da de alta un rol ni sirve para compartir acceso restringido. Compartir solo el enlace de carta con clientes que deban ver exclusivamente el menú.
+
+- Barbería guarda las reservas de la vista de cliente en la agenda de esa sesión.
+- Panadería y comida rápida muestran el carrito, los datos de entrega y el borrador de WhatsApp.
+- Ropa, gimnasio y discoteca permiten elegir y revisar prendas, planes y entradas antes de acudir a caja. No realizan pagos ni registran ventas automáticas.
+- El historial de ventas se filtra por fecha y texto e integra servicios cobrados, planes y entradas cuando corresponde. Incluye ventas a crédito por su valor de venta. Los abonos cuentan en caja en la fecha efectiva de pago.
+
+### Hoy y cierre de caja
+
+El filtro Hoy muestra cobros, gastos y neto del día en Colombia. Las existencias, las deudas pendientes, el estado de la cocina y la próxima disponibilidad reflejan el estado actual. El cierre se abre desde Hoy o desde el menú en las seis aplicaciones. El total esperado es la base inicial más los cobros y abonos recibidos menos los gastos. La diferencia es el importe contado menos el esperado. Sumar todos los medios de pago al contar porque la demo no los separa.
+
+El servidor vuelve a calcular el balance al guardar y conserva hasta 50 cierres por perfil en sessions.data.closings. Se puede seguir operando después de guardar. Los nuevos movimientos se señalan y permiten guardar otro cierre sin borrar el anterior. La retención sigue siendo de 48 horas. Disponibilidad, datos del punto, reservas y cierres usan el JSONB existente, sin otra migración.
+
 ### Carta para el cliente
 
 1. En Panadería → Catálogo o Comida rápida → Carta, pulsar **Habilitar enlace** y después **Abrir menú** o **Copiar enlace**. Para compartirlo fuera del equipo, usar el sitio una vez desplegado.
-2. La exploración libre permite elegir el destinatario en WhatsApp. Solo el perfil privado puede fijar un número público del negocio con indicativo. El enlace se desactiva manualmente o al vencer la sesión de 48 horas. Cualquier persona con el enlace puede consultar precios, productos activos, disponibilidad limitada a 99 unidades por producto y el teléfono público configurado.
+2. En comida rápida se pueden definir el nombre del punto y el WhatsApp en la demo o en un acceso privado. Usa solo un número que pueda mostrarse públicamente. Un celular colombiano de diez dígitos que empiece por 3 recibe automáticamente el indicativo 57. En panadería, el número fijo requiere el perfil privado. Al omitir el teléfono el cliente selecciona el contacto al abrir WhatsApp. El enlace se desactiva manualmente o al vencer la sesión. La carta pública de comida rápida se actualiza cada 15 segundos mientras está visible y se vuelve a consultar al revisar y antes de abrir WhatsApp.
 3. El cliente arma el carrito y elige recogida o domicilio. El envío queda por confirmar. Al revisar se vuelven a consultar precios y disponibilidad. Nombre, dirección e indicaciones se usan en el borrador del navegador. El cliente pulsa el enlace para abrir WhatsApp y confirma allí el envío.
 4. El mensaje requiere confirmación del negocio. Registrar el pedido aceptado en Mostrador o Mesas para afectar caja, existencias y, en comida rápida, cocina. Compartir demo abre un espacio de prueba separado. El enlace de administración da acceso al perfil y debe mantenerse privado.
 

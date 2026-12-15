@@ -6,7 +6,7 @@ export const businesses = [
   { id: "panaderia", title: "Panadería", brand: "Panes Zenubit", description: "Ventas, inventario y producción", category: "Gastronomía",
     items: [["Croissant de mantequilla", 6500], ["Pan de masa madre", 18000], ["Rollo de canela", 7500], ["Baguette", 9000], ["Pan de chocolate", 8000], ["Café filtrado", 5500], ["Coca-Cola 400 ml", 4000], ["Yogur de fresa", 4500], ["Bon Yurt", 6500], ["Pan de queso", 2500]] },
   { id: "comida-rapida", title: "Comida rápida", brand: "Comida Rápida Zenubit", description: "Menú, comandas y cocina", category: "Gastronomía",
-    items: [["Smash clásica", 22000], ["Doble cheddar", 29000], ["Pollo crispy", 23000], ["Papas rústicas", 9500], ["Aros de cebolla", 11500], ["Limonada", 6500]] },
+    items: [["Smash clásica", 22000], ["Doble cheddar", 29000], ["Pollo crispy", 23000], ["Papas rústicas", 9500], ["Aros de cebolla", 11500], ["Limonada", 6500], ["Coca-Cola 400 ml", 4500]] },
   { id: "ropa", title: "Tienda de ropa", brand: "Ropa Zenubit", description: "Prendas, ventas e inventario por talla", category: "Comercio",
     items: [["Camiseta · S", 45000], ["Camiseta · M", 45000], ["Camiseta · L", 45000], ["Jean · 30", 98000], ["Jean · 32", 98000], ["Jean · 34", 98000], ["Vestido · S", 89000], ["Vestido · M", 89000], ["Chaqueta · L", 139000]] },
   { id: "discoteca", title: "Discoteca", brand: "Discoteca Zenubit", description: "Lista de invitados, entradas y control de ingreso", category: "Servicios",
@@ -22,6 +22,7 @@ export type Entry = {
   status: string;
   date: string;
   slot?: string;
+  barber?: string;
   visits?: number;
   lastVisit?: string;
   cart?: number[];
@@ -40,7 +41,7 @@ export type Entry = {
   eventDay?: string;
 };
 export type Payment = { date:string; amount:number };
-export type Product = { description?:string; hidden?:boolean; label: string; price: number; category: string; minimum: number; baked: boolean };
+export type Product = { unavailableOn?:string; description?:string; hidden?:boolean; label: string; price: number; category: string; minimum: number; baked: boolean };
 type Movement = { index: number; count: number; kind: "Entrada" | "Producción" | "Horneado" | "Merma" | "Pérdida de tanda"; date: string; reason?: string; batch?: number };
 export const ingredients = ["Harina", "Agua", "Mantequilla", "Azúcar", "Sal", "Levadura", "Queso", "Chocolate", "Canela", "Masa madre"];
 export const phases = ["Amasado","Fermentación","Horno","Enfriado"] as const;
@@ -66,11 +67,25 @@ export function bakePlan(data:Trial) {
     return {...i,average,suggested:Math.max(0,i.minimum+average-i.available-i.pending)};
   }).sort((a,b)=>b.suggested-a.suggested);
 }
+// La comida se vende por disponibilidad del día. El límite es por pedido.
+export const orderLimit = 99;
+export function onMenu(product:Product, date=day()) {
+  return !product.hidden && product.unavailableOn!==date;
+}
+export function menuPhone(value:unknown) {
+  const digits=String(value??"").replace(/[ +()-]/g,"");
+  if (!digits) return undefined;
+  if (/^3\d{9}$/.test(digits)) return "57"+digits;
+  if (!/^[1-9]\d{7,14}$/.test(digits)) throw Error("Revisa el número de WhatsApp e incluye el indicativo del país.");
+  return digits;
+}
 export function menuView(data:Trial) {
+  const food=data.business==="comida-rapida";
+  const today=day();
   return {
-    business:data.business, phone:data.menuPhone,
-    items:inventory(data).filter(i=>!i.hidden).map(({index,label,category,description,price,available})=>
-      ({index,label,category,description,price,available:Math.min(99,Math.max(0,available))}))
+    business:data.business, phone:data.menuPhone, point:data.menuPoint,
+    items:inventory(data).filter(i=>food?onMenu(i,today):!i.hidden).map(({index,label,category,description,price,available})=>
+      ({index,label,category,description,price,available:food ? null : Math.min(orderLimit,Math.max(0,available))}))
   };
 }
 export type Menu = ReturnType<typeof menuView>;
@@ -78,14 +93,25 @@ export type Trial = {
   business: Business["id"];
   name: string;
   bakery?: Bakery;
+  closings?: Closing[];
   menuKey?: string;
   menuPhone?: string;
+  menuPoint?: string;
+  dailyMenu?: boolean;
   records: Record<string, Entry[]>;
   products: Product[];
   moves: Movement[];
   sales: Entry[];
   expenses: (Payment & {detail:string; category:string})[];
 };
+export const barbers=["Fernando Mendoza","Luis Torres","Andrés Silva"] as const;
+export function freeSlots(rows:Entry[],date:string,barber:string){
+  const today=day();
+  const now=colombiaTime();
+  return slots.filter(slot=>(date>today || (date===today && slot>now)) && !rows.some(r=>
+    r.date===date && (r.barber??barbers[0])===barber && r.slot===slot && r.status!=="Cancelada"
+  ));
+}
 export const slots = ["09:00", "10:00", "11:00", "14:00", "15:00", "16:00", "17:00"];
 export function day(offset = 0) {
   return new Date(Date.now() + (offset * 24 - 5) * 3600000).toISOString().slice(0, 10);
@@ -126,13 +152,13 @@ function catalog(b: Business): Product[] {
     if (b.id === "barberia") category = i < 2 ? "Gorras" : "Cuidado";
     const descriptions = [
       "Carne a la plancha, cheddar y salsa de la casa", "Doble carne, cheddar y cebolla caramelizada",
-      "Pollo crujiente, lechuga y mayonesa de ajo", "Papas con piel, romero y sal", "Cebolla crujiente y salsa BBQ", "Limón natural, hielo y hierbabuena"
+      "Pollo crujiente, lechuga y mayonesa de ajo", "Papas con piel, romero y sal", "Cebolla crujiente y salsa BBQ", "Limón natural, hielo y hierbabuena", "Gaseosa fría · botella personal"
     ];
     const description = b.id === "comida-rapida" ? descriptions[i] : b.id==="panaderia" ? [
       "Hojaldre de mantequilla, dorado y crujiente", "Corteza rústica y miga de fermentación lenta", "Espiral suave de canela y azúcar",
       "Barra de corteza fina", "Hojaldre relleno de chocolate", "Café colombiano recién preparado", "Gaseosa fría", "Yogur con fresa", "Yogur con cereal", "Pan suave de queso"
     ][i] : "";
-    return { label, price, category, baked, minimum: 5, description };
+    return { label, price, category, baked, minimum:b.id==="comida-rapida"?0:5, description };
   });
 }
 
@@ -145,6 +171,12 @@ export function upgrade(data: Trial, business: Business) {
     data.records.gimnasio.forEach((row,i) => { row.id ??= "legacy-" + i; });
   }
   data.moves ??= data.products.map((_, index) => ({index, count: 24, kind: "Entrada", date: day()}));
+  if (business.id==="comida-rapida" && !data.dailyMenu) {
+    // Añadir al final para conservar los índices de los pedidos antiguos.
+    const soda=catalog(business).at(-1)!;
+    if (data.products.length<60 && !data.products.some(p=>/coca[ -]?cola|gaseosa/i.test(p.label))) data.products.push(soda);
+    data.dailyMenu=true;
+  }
   if (business.id === "panaderia") data.bakery ??= bakerySetup(data);
   return data;
 }
@@ -157,7 +189,8 @@ export function inventory(data: Trial) {
   const result = data.products.map((product, index) => ({
     ...product, index, received: 0, available: 0, pending: 0, sold: 0, waste: 0
   }));
-  for (const move of data.moves) {
+  const counted=data.business!=="comida-rapida";
+  if (counted) for (const move of data.moves) {
     const item = result[move.index];
     if (move.kind === "Producción") item.pending += move.count;
     else if (move.kind === "Merma") { item.waste += move.count; item.available -= move.count; }
@@ -171,7 +204,7 @@ export function inventory(data: Trial) {
   for (const row of orders(data)) {
     row.cart?.forEach((count, i) => {
       result[i].sold += count;
-      result[i].available -= count;
+      if (counted) result[i].available -= count;
     });
   }
   return result;
@@ -185,13 +218,35 @@ export function balance(sale:Entry) {
   return sale.price - payments(sale).reduce((n,p) => n+p.amount,0);
 }
 
+export function servicePayments(data:Trial) {
+  if (!hasShop(data.business)) return [];
+  const rows=data.records[data.business];
+  return [...rows,...rows.flatMap(r=>(r.renewals??[]).map(p=>({...r,...p})))].filter(r=>r.paidOn);
+}
+export function dayBook(data:Trial,date=day()){
+  const products=orders(data).flatMap(r=>payments(r).filter(p=>p.date===date).map(p=>({
+    detail:r.customer+" · "+r.detail, amount:p.amount
+  })));
+  const services=servicePayments(data).filter(r=>r.paidOn===date).map(r=>({
+    detail:r.customer+" · "+r.detail,amount:r.price
+  }));
+  const expenses=data.expenses.filter(e=>e.date===date);
+  const income=[...services,...products];
+  const total=(list:{amount:number}[])=>list.reduce((n,r)=>n+r.amount,0);
+  const summary={date,income:total(income),spent:total(expenses),payments:income.length,expenses:expenses.length};
+  return {summary,income,expenses};
+}
+export type Closing=ReturnType<typeof dayBook>["summary"] & {
+  opening:number; counted:number; expected:number; difference:number; note:string; saved:number;
+};
+
 export function seed(name: string, customers: string[], b: Business): Trial {
   const names = [...customers, "Valentina Ríos", "Andrés López", "Daniela Mora", "Luis Peña", "Juliana Sol", "Juan Vera"];
   const data: Trial = {name, business:b.id, records:{[b.id]:[]}, products:catalog(b), moves:[], sales:[], expenses:[]};
   const rows = data.records[b.id];
   if (hasShop(b.id)) {
     names.forEach((customer, i) => {
-      change(data, b, {action:"add", customer, item:i % 3, slot:slots[i % 4], date:day(1 + Math.floor(i / 4))});
+      change(data, b, {action:"add", customer, item:i % 3, barber:barbers[i%3], slot:slots[i % 4], date:day(1 + Math.floor(i / 4))});
       if (b.id === "gimnasio") {
         rows[0].attendance = Array.from({length:i%5},(_,j) => day(-j));
         rows[0].visits = i%5;
@@ -206,7 +261,7 @@ export function seed(name: string, customers: string[], b: Business): Trial {
     for (let i=0; i<35; i++) {
       const [detail,price] = b.items[(i%5)%3];
       const date = day(-Math.floor(i*0.84));
-      rows.push({customer:names[i%names.length], detail,price,date,slot:slots[i%slots.length],status:"Finalizada",paidOn:date});
+      rows.push({customer:names[i%names.length], barber:barbers[i%3], detail,price,date,slot:slots[i%slots.length],status:"Finalizada",paidOn:date});
     }
   }
   const costs = {
@@ -217,7 +272,8 @@ export function seed(name: string, customers: string[], b: Business): Trial {
   data.expenses = [0,3,6,12,18,26].map((offset,i) => ({
     date:day(-offset),category:i%2 ? "Operación" : "Insumos",detail:costs[i%2],amount:18500+8500*i
   }));
-  data.products.forEach((product, index) => {
+  if (b.id==="comida-rapida") data.dailyMenu=true;
+  else data.products.forEach((_, index) => {
     data.moves.push({index, kind:"Entrada", date:day(-29), count:300});
 
   });
@@ -243,7 +299,7 @@ export function seed(name: string, customers: string[], b: Business): Trial {
     }
     if (b.id === "panaderia" && i < 63) sale.status = "Entregado";
   }
-  inventory(data).forEach(({index,sold}) => {
+  if (b.id!=="comida-rapida") inventory(data).forEach(({index,sold}) => {
     data.moves[indexOfReceipt(data,index)].count = sold + (index === 1 ? 2 : index === 3 ? 4 : 12 + index * 2);
   });
   if (b.id==="panaderia") {
@@ -266,6 +322,35 @@ export function change(data: Trial, b: Business, input: Record<string, unknown>)
   const invalid = Error("Revisa los datos de la operación.");
   const index = Number(input.index);
   if (data.business !== b.id) throw invalid;
+  if (input.action==="closeDay") {
+    const date=day();
+    const opening=Number(input.opening);
+    const counted=Number(input.counted);
+    const note=String(input.note??"").trim();
+    if (input.date!==date || note.length>160 || (data.closings?.length??0)>=50 ||
+        [input.opening,input.counted].some(value=>!["string","number"].includes(typeof value)||!/^\d{1,12}$/.test(String(value)))) throw invalid;
+    const summary=dayBook(data,date).summary;
+    const expected=opening+summary.income-summary.spent;
+    const previous=data.closings?.[0];
+    if (previous?.date===date && previous.payments===summary.payments && previous.expenses===summary.expenses &&
+        previous.expected===expected && previous.counted===counted && previous.opening===opening && previous.note===note)
+      throw Error("Este cierre ya está guardado.");
+    (data.closings??=[]).unshift({...summary,opening,counted,expected,difference:counted-expected,note,saved:Date.now()});
+    return;
+  }
+  const food = b.id==="comida-rapida";
+  if (input.action==="availability") {
+    if (!food || typeof input.enabled!=="boolean" || input.date!==day()) throw invalid;
+    if (input.all===true && input.enabled) {
+      for (const product of data.products) if (!product.hidden) delete product.unavailableOn;
+      return;
+    }
+    const product=data.products[index];
+    if (!Number.isInteger(input.index) || !product || product.hidden) throw invalid;
+    if (input.enabled) delete product.unavailableOn;
+    else product.unavailableOn=input.date;
+    return;
+  }
   const bakery = data.bakery;
   if (b.id==="panaderia" && bakery) {
     if (input.action==="supply") {
@@ -332,7 +417,7 @@ export function change(data: Trial, b: Business, input: Record<string, unknown>)
   if (input.action === "product" || input.action === "edit") {
     const label = b.id==="ropa" && input.size ? nameOf(nameOf(input.label)+" · "+nameOf(input.size)) : nameOf(input.label);
     const price = Number(input.price);
-    const minimum = Number(input.minimum);
+    const minimum = food ? 0 : Number(input.minimum);
     if (!Number.isInteger(price) || price < 1 || price > 10000000 || !Number.isInteger(minimum) || minimum < 0 || minimum > 9999) throw invalid;
     const editing = input.action === "edit";
     if (editing && !data.products[index]) throw invalid;
@@ -340,12 +425,14 @@ export function change(data: Trial, b: Business, input: Record<string, unknown>)
     const description = String(input.description ?? "").trim();
     if (description.length > 120) throw invalid;
     const product = {label, price, minimum, description, hidden:input.hidden === "on",
+      unavailableOn:food && editing ? data.products[index].unavailableOn : undefined,
       category:nameOf(input.category), baked:editing ? data.products[index].baked : b.id === "panaderia" && input.baked === "on"};
     if (editing) data.products[index] = product;
     else data.products.push(product);
     return;
   }
   if (input.action === "move") {
+    if (food) throw Error("Gestiona los productos en Disponibilidad.");
     const count = Number(input.count);
     const kind = input.kind;
     const product = inventory(data)[index];
@@ -404,12 +491,14 @@ export function change(data: Trial, b: Business, input: Record<string, unknown>)
     if (b.id === "gimnasio") rows.unshift({...entry, status:"Activo", date:day([0,29,89][item]), visits:0});
     if (b.id === "barberia") {
       const { date, slot } = input;
+      const barber=barbers.find(name=>name===(input.barber??barbers[0]));
+      if (!barber) throw invalid;
       if (typeof date !== "string" || !Array.from({length:31}, (_,i) => day(i)).includes(date) || (date===day() && String(slot)<=colombiaTime())
         || typeof slot !== "string" || !slots.includes(slot)) throw invalid;
-      if (rows.some(r => r.date === date && r.slot === slot && r.status !== "Cancelada")) throw Error("La hora ya está reservada.");
+      if (!freeSlots(rows,date,barber).includes(slot)) throw Error("La hora ya está reservada.");
       const email = input.email ? String(input.email).trim() : "";
       if (email && (email.length > 150 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email))) throw Error("Revisa el correo.");
-      rows.unshift({...entry, date, slot, email, phone:input.phone ? nameOf(input.phone) : "", status:"Reservada"});
+      rows.unshift({...entry, date, slot, barber, email, phone:input.phone ? nameOf(input.phone) : "", status:"Reservada"});
     }
     return;
   }
@@ -420,7 +509,11 @@ export function change(data: Trial, b: Business, input: Record<string, unknown>)
   const lines: string[] = [];
   for (const product of inventory(data)) {
     const count = cart[product.index];
-    if (!Number.isInteger(count) || count < 0 || count > product.available || (count && product.hidden)) throw Error("Revisa las existencias de " + product.label);
+    if (!Number.isInteger(count) || count < 0) throw invalid;
+    if (food) {
+      if (count>orderLimit) throw Error("El máximo por pedido es de "+orderLimit+" por producto.");
+      if (count && !onMenu(product)) throw Error(product.label+" ya no está disponible. Revisa tu pedido.");
+    } else if (count > product.available || (count && product.hidden)) throw Error("Revisa las existencias de " + product.label);
     if (count) lines.push(count + " × " + product.label);
     price += product.price * count;
   }

@@ -119,7 +119,7 @@ button:active:not(:disabled) {transform:scale(.97)}
 .phases .done {border-color:var(--chart)}
 .phases [aria-current] {color:var(--chart);font-weight:700}
 .production .box>.productLine {margin-top:10px}
-.storefront main {max-width:920px;width:94%;padding:18px 0 90px}
+.storefront .menuBody {max-width:920px;width:94%;margin:auto;padding:18px 0 90px}
 .cover {color:white;background-position:50% 44%;background-size:cover;padding:clamp(20px,4vw,36px);border-radius:18px;min-height:210px;display:flex;flex-direction:column;justify-content:end;gap:10px}
 .storefront .choices {position:sticky;top:0;background:var(--bg);z-index:1;padding:12px 0;margin:6px 0}
 .dishes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}

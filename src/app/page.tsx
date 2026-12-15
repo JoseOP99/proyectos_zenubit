@@ -61,7 +61,7 @@ export default function Home() {
     } catch { /* Reintentar en el siguiente intervalo. */ }
   });
   useEffect(() => {
-    if (trial?.business !== "comida-rapida") return;
+    if (trial?.business !== "comida-rapida" && trial?.business !== "barberia") return;
     const poll = setInterval(refresh, 5000);
     return () => clearInterval(poll);
   }, [trial?.business]);
@@ -253,7 +253,7 @@ function Preview({business}: {business: Business}) {
       started.current = true;
       refresh(false);
     }
-    if (business.id !== "comida-rapida") return;
+    if (business.id !== "comida-rapida" && business.id !== "barberia") return;
     const timer = setInterval(() => refresh(true), 5000);
     return () => clearInterval(timer);
   },[business.id]);
