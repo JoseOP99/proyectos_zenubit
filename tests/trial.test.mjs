@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barbers, dayBook, freeSlots, menuPhone, onMenu, businesses, change, inventory, menuView, bakePlan, orders, clubNight, seed, upgrade, day, balance, openAccounts, recordRequest, servicePayments } from "../src/trial.ts";
+import { barbers, dayBook, freeSlots, menuPhone, onMenu, businesses, change, inventory, menuView, bakePlan, orders, clubNight, seed, upgrade, day, balance, openAccounts, recordRequest } from "../src/trial.ts";
 
 function example(id="panaderia"){
   const b=businesses.find(b=>b.id===id);
@@ -105,9 +105,7 @@ test("control de citas, pases vencidos y reingresos",()=>{
   gym.data.records.gimnasio[0].date=day(-1);
   assert.throws(()=>gym.act({action:"advance",index:0}));
   const club=example("discoteca");
-  club.act({action:"add",item:2,customer:"María"});
-  club.act({action:"advance",index:0});
-  assert.throws(()=>club.act({action:"advance",index:0}));
+  assert.throws(()=>club.act({action:"add",item:2,customer:"María"}));
 });
 
 test("renovación conserva socio, visitas, saldo y pagos anteriores",()=>{
@@ -191,10 +189,12 @@ test("cierre de los seis negocios, abono y conservación del corte previo",()=>{
     assert.equal(data.closings[0].difference,-1000);
     assert.throws(()=>act(close));
     const index=orders(data).findIndex(r=>balance(r)>0);
-    act({action:"payment",index,amount:500});
-    assert.equal(dayBook(data).summary.income,summary.income+500);
+    const delta=id==="barberia"?data.products[0].price:500;
+    if(id==="barberia")act({action:"sale",customer:"María",cart:data.products.map((_,i)=>Number(!i))});
+    else act({action:"payment",index,amount:delta});
+    assert.equal(dayBook(data).summary.income,summary.income+delta);
     act(close);
-    assert.equal(data.closings[0].difference,-1500);
+    assert.equal(data.closings[0].difference,-1000-delta);
     assert.equal(data.closings[1].difference,-1000);
   }
 });
@@ -205,6 +205,10 @@ test("cada caja suma consumos, aplica abonos en orden y cierra sin duplicar",()=
     const cart=data.products.map((_,i)=>Number(i===0));
     const price=data.products[0].price;
     const food=b.id==="comida-rapida";
+    if(b.id==="barberia"){
+      assert.throws(()=>act({action:"sale",cart,customer:"José",credit:true}));
+      continue;
+    }
     act({action:"sale",cart,customer:"José",credit:true,table:food?"14":""});
     const account=orders(data)[0].account;
     const current=()=>openAccounts(data).find(a=>a.id===account);
@@ -257,21 +261,38 @@ test("WhatsApp valida los productos, conserva el número y cobra solo al confirm
   }
 });
 
-test("entrada libre, cover opcional y cerveza en la cuenta del invitado",()=>{
+test("la discoteca opera desde el inventario y el bar",()=>{
   const {data,act}=example("discoteca");
-  const list=data.records.discoteca;
-  assert.equal(data.cover,false);
-  act({action:"add",customer:"José",item:0});
-  assert.equal(list[0].price,0);
-  act({action:"advance",index:0});
-  assert.equal(servicePayments(data).length,0);
-  const cart=data.products.map(p=>Number(p.label==="Cerveza nacional"));
-  act({action:"sale",member:list[0].id,credit:true,cart});
-  assert.equal(orders(data)[0].customer,"José");
-  act({action:"cover",cover:true});
-  act({action:"add",customer:"Luis",item:1});
-  assert.equal(servicePayments(data).length,1);
-  assert.ok(list[0].price>0);
+  assert.equal(data.records.discoteca.length,0);
+  assert.throws(()=>act({action:"cover",cover:true}));
+  assert.throws(()=>act({action:"add",customer:"José",item:0}));
+  const beer=inventory(data).find(p=>p.label==="Cerveza nacional");
+  act({action:"sale",cart:data.products.map((_,i)=>Number(beer.index===i)),customer:"José",credit:true});
+  assert.equal(inventory(data)[beer.index].available,beer.available-1);
+});
+
+test("punto de venta incluye el ingreso vigente y permite regresar y comprar",()=>{
+  const {data,act}=example("gimnasio");
+  const member=data.records.gimnasio.find(m=>m.date>=day()&&!m.attendance?.includes(day())&&!openAccounts(data).some(a=>a.member===m.id));
+  const open={action:"openGymAccount",member:member.id,visit:true};
+  act(open);act(open);
+  const ticket=()=>openAccounts(data).find(a=>a.member===member.id);
+  assert.equal(ticket().due,0);
+  const cart=data.products.map((_,i)=>Number(!i));
+  const before=inventory(data)[0].available;
+  act({action:"sale",account:ticket().id,cart});
+  assert.equal(ticket().due,data.products[0].price);
+  act({action:"removeGymLine",account:ticket().id,line:data.sales[0].ticketLine});
+  assert.equal(inventory(data)[0].available,before);
+  act({action:"payAccount",account:ticket().id,amount:0});
+  assert.equal(ticket(),undefined);
+  act(open);
+  assert.equal(ticket().due,0);
+  assert.equal(member.attendance.filter(d=>d===day()).length,1);
+  act({action:"openGymAccount",customer:"Visitante nuevo",visit:true});
+  assert.equal(openAccounts(data).find(a=>a.customer==="Visitante nuevo").due,15000);
+  act({action:"openGymAccount",customer:"Solo agua",visit:false});
+  assert.equal(openAccounts(data).find(a=>a.customer==="Solo agua").due,0);
 });
 
 test("50 croissants pasan a vitrina de una vez y solo una vez",()=>{

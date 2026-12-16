@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {bakePlan, clubNight, nightOf, day, orders, barbers, freeSlots} from "@/trial";
+import {bakePlan, day, orders, barbers, freeSlots} from "@/trial";
 import type {Context} from "./panel";
 
 const icons={
@@ -21,7 +21,7 @@ const icons={
   more:"M4 12h2m5 0h2m5 0h2"
 };
 export const links:Record<string,keyof typeof icons>={
-  "Cierre de caja":"wallet",Tablero:"home",Socios:"users",Tienda:"cart",Cuentas:"clock",Agenda:"date",Ventas:"clock",
+  "Cierre de caja":"wallet",Tablero:"home",Membresías:"users","Punto de venta":"cart",Socios:"users",Tienda:"cart",Cuentas:"clock",Agenda:"date",Ventas:"clock",
   Mostrador:"cart",Producción:"oven",Pedidos:"clock",Mesas:"cart",Cocina:"oven",Historial:"clock",Caja:"cart",
   WhatsApp:"chat",Ingreso:"users",Bar:"cart",Inventario:"box",Disponibilidad:"check",Carta:"menu",Catálogo:"menu",Deudas:"wallet",Gastos:"cash"
 };
@@ -102,19 +102,16 @@ export function Activity({business:b,trial,items,open}:Context) {
       break;
     }
     case "gimnasio":{
-      title="Recepción";tab="Socios";
-      note=rows.flatMap(r=>r.attendance??[]).filter(d=>d===today).length+" ingresos hoy · "+rows.filter(r=>r.date<today).length+" pases vencidos";
+      title="Recepción";tab="Membresías";
+      const visits=rows.flatMap(r=>r.attendance??[]).filter(d=>d===today).length + sell.filter(r=>r.gymVisit&&!r.member&&r.date===today).length;
+      note=visits+" ingresos hoy · "+rows.filter(r=>r.date<today).length+" pases vencidos";
       list=b.items.map(([name])=>({name,detail:"Vigentes hoy",value:String(rows.filter(r=>r.date>=today&&r.detail===name).length)}));
       break;
     }
     case "discoteca":{
-      const tickets=rows.filter(r=>nightOf(r)===clubNight());
-      title="Turno de puerta";tab="Ingreso";
-      note=tickets.filter(r=>r.status==="Ingresó").length+" de "+tickets.length+" entradas validadas";
-      list=[...new Set(tickets.map(r=>r.detail))].map(name=>{
-        const zone=tickets.filter(r=>r.detail===name);
-        return {name,detail:zone.filter(r=>r.status==="En lista").length+" por ingresar",value:zone.filter(r=>r.status==="Ingresó").length+" validadas"};
-      });
+      title="Movimientos de inventario";tab="Inventario";
+      note="Últimas recepciones y bajas de bebidas";
+      list=trial.moves.slice(-4).reverse().map(move=>({name:items[move.index].label,detail:move.kind+" · "+move.date,value:move.count+" uds."}));
       break;
     }
     case "ropa":{

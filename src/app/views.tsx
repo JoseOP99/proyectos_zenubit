@@ -13,53 +13,60 @@ export function Booking({ctx,date,setDate,client=false}:{ctx:Context;date:string
   const [choice,pick]=useState("");
   const [slot,choose]=useState("");
   const [service,select]=useState(0);
+  const [details,setDetails]=useState(false);
   const [confirmed,confirm]=useState("");
   const staff=barbers.map(name=>({name,free:freeSlots(trial.records.barberia,date,name)}));
   const current=choice?staff.find(b=>b.name===choice&&b.free.length):staff.find(b=>b.free.length);
   const valid=!!current && current.free.includes(slot);
   function changeDate(value:string) {
     if (!value) return;
+    setDetails(false);
     setDate(value);pick("");choose("");confirm("");
   }
   if(client&&confirmed) return <section className="box receiptNote"><h2>Tu cita quedó reservada</h2><p>{confirmed}</p><button onClick={()=>confirm("")}>Reservar otra cita</button></section>;
   return <form className="box book" onSubmit={async e=>{
     e.preventDefault();
     if(!valid||!current) return;
+    if(client&&!details){setDetails(true);return}
     const form=e.currentTarget;
     const fields=Object.fromEntries(new FormData(form));
-    const summary=business.items[service][0]+" con "+current.name+" · "+when(date)+" a las "+slot;
+    const summary=business.items[service][0]+" con "+current.name+" · "+when(date)+" a las "+slot+" · "+money(business.items[service][1]);
     if(await save({...fields,action:"add",date,barber:current.name,slot,item:service},"Cita reservada.")){
-      choose("");form.reset();confirm(summary);
+      choose("");form.reset();setDetails(false);confirm(summary);
     }
   }}>
     <div className="between"><h2>{client?"Reserva tu cita":"Nueva cita"}</h2><small>45 min · Colombia</small></div>
+    <div hidden={client&&details&&valid}><label>Servicio<select value={service} onChange={e=>select(+e.target.value)}>
+      {business.items.map(([name,price],i)=><option key={name} value={i}>{name} · {money(price)}</option>)}
+    </select></label>
     <fieldset>
-      <legend>1. Elige el día</legend>
+      <legend>Elige el día</legend>
       <div className="dateOptions">
         {[0,1,2].map(i=><button type="button" key={i} aria-pressed={date===day(i)} onClick={()=>changeDate(day(i))}>{["Hoy","Mañana",when(day(2))][i]}</button>)}
         <input aria-label="Otra fecha" type="date" required min={day()} max={day(30)} value={date} onChange={e=>changeDate(e.target.value)}/>
       </div>
     </fieldset>
-    <fieldset><legend>2. Barbero disponible</legend>
+    <fieldset><legend>Barbero disponible</legend>
       <div className="staff">{staff.map(({name,free})=><button type="button" key={name} disabled={!free.length} aria-pressed={current?.name===name} onClick={()=>{pick(name);choose("")}}>
         <span aria-hidden>{name.split(" ").map(word=>word[0]).join("")}</span>
         <span>{name}<small>{free.length?free.length+" horarios":"Sin cupos"}</small></span>
       </button>)}</div>
     </fieldset>
-    <fieldset><legend>3. Hora</legend>
+    <fieldset><legend>Horarios disponibles</legend>
       <div className="hours">{current?.free.map(hour=><button type="button" key={hour} aria-pressed={slot===hour} onClick={()=>{pick(current.name);choose(hour)}}>{hour}</button>)}</div>
       {!current&&<p>Sin horarios libres. Elige otro día.</p>}
     </fieldset>
-    <label>Servicio<select value={service} onChange={e=>select(+e.target.value)}>
-      {business.items.map(([name,price],i)=><option key={name} value={i}>{name} · {money(price)}</option>)}
-    </select></label>
-    <label>{client?"Tu nombre":"Nombre del cliente"}<input name="customer" required maxLength={48} autoComplete="off" placeholder="Nombre y apellido"/></label>
+
+    </div>
+    {client&&details&&valid&&<div className="bookingSummary"><strong>{business.items[service][0]} · {money(business.items[service][1])}</strong><small>{current?.name} · {when(date)} · {slot}</small>
+      <button type="button" className="soft" onClick={()=>setDetails(false)}>Cambiar horario</button></div>}
+    {(!client||details&&valid)&&<><label>{client?"Tu nombre":"Nombre del cliente"}<input name="customer" required maxLength={48} autoComplete="off" placeholder="Nombre y apellido"/></label>
     <details><summary>Teléfono y correo (opcional)</summary>
       <label>Teléfono<input name="phone" type="tel" maxLength={48}/></label>
       <label>Correo para confirmar<input name="email" type="email" maxLength={150}/></label>
       {preview&&<small>Usa datos de prueba. En exploración solo se muestra la vista previa del correo.</small>}
-    </details>
-    <button disabled={busy||!valid}>{valid?"Reservar cita · "+slot:"Elige una hora"}</button>
+    </details></>}
+    <button disabled={busy||!valid}>{!valid?"Elige una hora":client&&!details?"Continuar":"Confirmar cita · "+money(business.items[service][1])}</button>
     {confirmed&&!client&&<small>Última reserva · {confirmed}</small>}
   </form>;
 }
@@ -71,7 +78,7 @@ export function Customer({ctx}:{ctx:Context}){
   const [done,finish]=useState(false);
   const gym=b.id==="gimnasio";
   const club=b.id==="discoteca";
-  const free=club&&trial.cover===false;
+
   if (b.id==="panaderia"||b.id==="comida-rapida"||b.id==="ropa") {
     const menu=menuView(trial);
     return <PublicMenu token="" embedded={menu} preview={ctx.preview}/>;
@@ -79,10 +86,10 @@ export function Customer({ctx}:{ctx:Context}){
   const list=items.filter(i=>!i.hidden&&i.available>0);
   return <div className="customer">
     <div className="cover" style={{backgroundImage:"linear-gradient(0deg,#121212e6,transparent),url(/"+b.id+(club?".jpg":".webp")+")"}}>
-      <h2>{b.brand}</h2><span>{gym?"Elige tu plan":club?free?"Entrada libre · Sin cover":"Entradas para esta noche":"Cortes y cuidado de barba"}</span>
+      <h2>{b.brand}</h2><span>{gym?"Elige tu plan":club?"Bebidas disponibles":"Cortes y cuidado de barba"}</span>
     </div>
     {b.id==="barberia"?<Booking ctx={ctx} date={date} setDate={setDate} client/>:
-    !free&&<section className="box">
+    gym&&<section className="box">
       <h2>{gym?"Pases y membresías":"Elige tu zona"}</h2>
       <div className="options">{b.items.map(([name,amount],i)=><button key={name} aria-pressed={choice===i} onClick={()=>{choose(i);finish(false)}}>
         <span>{name}{gym&&<small>{[1,30,90][i]} {i===0?"día":"días"}</small>}</span><strong>{money(amount)}</strong>
@@ -90,7 +97,7 @@ export function Customer({ctx}:{ctx:Context}){
       <button onClick={()=>finish(!done)}>{done?"Editar selección":"Revisar selección"} · {money(b.items[choice][1])}</button>
       {done&&<div className="receiptNote"><strong>{b.items[choice][0]}</strong><p>Presenta esta selección en {gym?"recepción":"taquilla"} para confirmar y pagar. Esta vista de prueba no realiza cobros.</p></div>}
     </section>}
-    {!!list.length&&<section className="box"><h2>{gym?"Tienda abierta sin membresía":club?"Carta del bar":"Cuidado en casa"}</h2>
+    {(gym||club)&&!!list.length&&<section className="box"><h2>{gym?"Tienda abierta sin membresía":"Carta del bar"}</h2>
       {list.map(i=><div className="row" key={i.index}><span>{i.label}</span><strong>{money(i.price)}</strong></div>)}
     </section>}
   </div>;
@@ -110,7 +117,7 @@ export function CloseDay({ctx}:{ctx:Context}){
   return <div className="columns closeDay">
     <form className="box" onSubmit={async e=>{
       e.preventDefault();
-      if(await save({action:"closeDay",date,opening:base,counted:count,note},"Cierre de caja guardado.")){setCount("");setNote("")}
+      if(await save({action:"closeDay",date,opening:base,counted:count,note},"Cierre de caja guardado.")){ctx.open("Tablero")}
     }}>
       <h2>Hoy · {when(date)}</h2>
       <small>Consolida todos los medios de pago en COP. Incluye la base en el total contado.</small>
@@ -122,7 +129,7 @@ export function CloseDay({ctx}:{ctx:Context}){
       <label>Total contado<input type="number" min={0} max={999999999999} value={count} required placeholder="Incluye base y cobros de todos los medios" onChange={e=>setCount(e.target.value)}/></label>
       {count!==""&&<div className="row">{diff===0?"Caja cuadrada":diff<0?"Faltante":"Sobrante"}<b className={diff?"low":"tag"}>{money(Math.abs(diff))}</b></div>}
       <label>Observaciones (opcional)<input maxLength={160} value={note} onChange={e=>setNote(e.target.value)}/></label>
-      <button disabled={busy||count===""||base===""}>{previous?"Guardar nuevo cierre":"Guardar cierre de caja"}</button>
+      <button disabled={busy||count===""||base===""}>{previous?"Confirmar nuevo cierre":"Confirmar cierre de caja"}</button>
       <small>El cierre guarda una copia del balance. Puedes seguir vendiendo y hacer un nuevo cierre.</small>
     </form>
     <section className="box">

@@ -9,7 +9,7 @@ export const businesses = [
     items: [["Smash clásica", 22000], ["Doble cheddar", 29000], ["Pollo crispy", 23000], ["Papas rústicas", 9500], ["Aros de cebolla", 11500], ["Limonada", 6500], ["Coca-Cola 400 ml", 4500]] },
   { id: "ropa", title: "Tienda de ropa", brand: "Ropa Zenubit", description: "Prendas, ventas e inventario por talla", category: "Comercio",
     items: [["Camiseta · S", 45000], ["Camiseta · M", 45000], ["Camiseta · L", 45000], ["Jean · 30", 98000], ["Jean · 32", 98000], ["Jean · 34", 98000], ["Vestido · S", 89000], ["Vestido · M", 89000], ["Chaqueta · L", 139000]] },
-  { id: "discoteca", title: "Discoteca", brand: "Discoteca Zenubit", description: "Bar, cuentas por ronda y entrada con o sin cover", category: "Servicios",
+  { id: "discoteca", title: "Discoteca", brand: "Discoteca Zenubit", description: "Inventario de bebidas, rondas y caja del bar", category: "Servicios",
     items: [["General", 25000], ["Preferencial", 45000], ["VIP", 70000]] },
 ] as const;
 
@@ -17,6 +17,8 @@ export type Business = typeof businesses[number];
 
 export type Entry = {
   account?: string;
+  gymVisit?: boolean;
+  ticketLine?: string;
   table?: string;
   checkedIn?: string;
   reference?: string;
@@ -172,7 +174,7 @@ function catalog(b: Business): Product[] {
 // Los perfiles anteriores tenían 24 unidades iniciales por referencia.
 export function upgrade(data: Trial, business: Business) {
   data.products ??= catalog(business);
-  if(business.id==="discoteca") data.cover??=true;
+  if(business.id==="discoteca") data.cover=false;
   data.sales ??= [];
   data.expenses ??= [];
   if (business.id === "gimnasio") {
@@ -264,7 +266,7 @@ export function seed(name: string, customers: string[], b: Business): Trial {
   const data: Trial = {name, business:b.id, records:{[b.id]:[]}, products:catalog(b), moves:[], sales:[], expenses:[]};
   if(b.id==="discoteca") data.cover=false;
   const rows = data.records[b.id];
-  if (hasShop(b.id)) {
+  if (hasShop(b.id) && b.id!=="discoteca") {
     names.forEach((customer, i) => {
       change(data, b, {action:"add", customer, item:i % 3, barber:barbers[i%3], slot:slots[i % 4], date:day(1 + Math.floor(i / 4))});
       if (b.id === "gimnasio") {
@@ -274,7 +276,6 @@ export function seed(name: string, customers: string[], b: Business): Trial {
         rows[0].paidOn = day(offset);
         rows[0].date = day(offset + [0,29,89][i%3]);
       }
-      if (b.id === "discoteca" && i % 2) rows[0].status = "Ingresó";
     });
   }
   if (b.id === "barberia") {
@@ -305,7 +306,7 @@ export function seed(name: string, customers: string[], b: Business): Trial {
     const sale = orders(data)[0];
     sale.created = Date.now() - (Math.floor((64 - i) / 3) * 1440 + (64 - i) % 3 * 8 + 2 + (i<44 ? (44-i)*240 : 0)) * 60000;
     sale.date = new Date(sale.created - 18000000).toISOString().slice(0,10);
-    if (i === 60 || i === 62) {
+    if (b.id!=="barberia" && (i === 60 || i === 62)) {
       sale.receipts = i === 60 ? [] : [{date:sale.date,amount:Math.floor(sale.price/2)}];
       if (b.id === "gimnasio") {
         sale.member = rows[i%rows.length].id;
@@ -348,14 +349,42 @@ export function change(data: Trial, b: Business, input: Record<string, unknown>)
     data.style={layout,color};
     return;
   }
-  if(input.action==="cover" && b.id==="discoteca" && typeof input.cover==="boolean"){
-    data.cover=input.cover;
+  if (b.id==="discoteca" && ["cover","add","advance"].includes(String(input.action))) throw invalid;
+  if (input.action==="openGymAccount" && b.id==="gimnasio") {
+    const member=input.member ? rows.find(row=>row.id===input.member) : undefined;
+    if (input.member && !member) throw invalid;
+    const customer=member?.customer??nameOf(input.customer);
+    const matches=(row:{member?:string;customer:string})=>member ? row.member===member.id :
+      !row.member && row.customer.toLocaleLowerCase()===customer.toLocaleLowerCase();
+    const active=openAccounts(data).find(matches);
+    const visit=input.visit===true;
+    const alreadyVisited=orders(data).some(row=>row.gymVisit && row.date===day() && matches(row)) || !!member?.attendance?.includes(day());
+    const newVisit=visit&&!alreadyVisited;
+    if (active && !newVisit) return;
+    if (orders(data).length>=200) throw Error("Se alcanzó el límite de operaciones de la demo.");
+    const included=member && member.date>=day();
+    const price=newVisit && !included ? b.items[0][1] : 0;
+    const detail=newVisit ? (included?"Ingreso incluido en membresía":"Pase diario") : "Compra de productos";
+    orders(data).unshift({account:active?.id??crypto.randomUUID(),customer,member:member?.id,gymVisit:newVisit,
+      status:"Abierta",date:day(),created:Date.now(),price,detail,receipts:[]});
+    if (newVisit && member) {
+      (member.attendance??=[]).push(day());
+      member.visits=(member.visits??0)+1;
+      member.lastVisit=new Date().toISOString();
+    }
+    return;
+  }
+  if(input.action==="removeGymLine" && b.id==="gimnasio"){
+    const line=data.sales.findIndex(r=>r.ticketLine && r.ticketLine===input.line && r.account===input.account);
+    if(line<0 || balance(data.sales[line])!==data.sales[line].price || !openAccounts(data).some(a=>a.id===input.account)) throw invalid;
+    data.sales.splice(line,1);
     return;
   }
   if(input.action==="payAccount"){
     const account=openAccounts(data).find(a=>a.id===input.account);
     let amount=Number(input.amount);
-    if(!account || !Number.isSafeInteger(amount) || amount<1 || amount>account.due) throw Error("Revisa el saldo de la cuenta.");
+    if(!account || !Number.isSafeInteger(amount) || amount<0 || (amount===0 && (account.due>0 || b.id!=="gimnasio")) || amount>account.due) throw Error("Revisa el saldo de la cuenta.");
+    if(amount===account.due) for(const row of account.sales) if(row.status==="Abierta")row.status="Pagada";
     for(const sale of account.sales.slice().reverse()){
       const due=balance(sale);
       if(!due || !amount) continue;
@@ -546,10 +575,7 @@ export function change(data: Trial, b: Business, input: Record<string, unknown>)
     if (!b.items[item] || rows.length >= 150) throw invalid;
     const [detail,price] = b.items[item];
     const entry = {customer, detail, price, paidOn:b.id === "barberia" ? undefined : day(), id:crypto.getRandomValues(new Uint32Array(4)).join("-")};
-    if (b.id === "discoteca") {
-      const free=data.cover===false;
-      rows.unshift({...entry,...(free?{price:0,detail:"Entrada libre",paidOn:undefined}:{}),status:"En lista",date:day(),eventDay:clubNight()});
-    }
+
     if (b.id === "gimnasio") rows.unshift({...entry, status:"Activo", date:day([0,29,89][item]), visits:0});
     if (b.id === "barberia") {
       const { date, slot } = input;
@@ -588,6 +614,7 @@ export function change(data: Trial, b: Business, input: Record<string, unknown>)
   if(memberId&&!member) throw invalid;
   const table=chosen?.table??(food&&input.table?nameOf(input.table).replace(/^mesa\s+/i,"").replace(/^0+(?=\d+$)/,""):undefined);
   const credit=!!input.credit||!!chosen;
+  if(b.id==="barberia" && credit)throw Error("Los productos de barbería se cobran al vender.");
   const customer=chosen?.customer??member?.customer??(table&&!input.customer?"Mesa "+table:nameOf(input.customer));
   if(credit && customer.toLowerCase()==="mostrador") throw Error("Escribe el nombre del cliente para abrir una cuenta.");
   const previous=accounts.find(a=>member ? a.member===member.id : table ? a.table?.toLowerCase()===table.toLowerCase() : false);
@@ -597,7 +624,7 @@ export function change(data: Trial, b: Business, input: Record<string, unknown>)
   if (b.id === "comida-rapida") status = "En cocina";
   if (b.id === "panaderia") status = "Pendiente";
   orders(data).unshift({
-    customer, account, table, member:member?.id, price, cart, status, receipts:credit ? [] : undefined,
+    customer, account, table, member:member?.id, ticketLine:b.id==="gimnasio"&&chosen?crypto.randomUUID():undefined, price, cart, status, receipts:credit ? [] : undefined,
     detail:lines.join(", "), date:day(), created:Date.now(), note:input.note ? nameOf(input.note) : ""
   });
 }
@@ -621,7 +648,7 @@ export function openAccounts(data:Trial){
     account.due+=balance(sale);
     accounts.set(id,account);
   }
-  return [...accounts.values()].filter(a=>a.due>0);
+  return [...accounts.values()].filter(a=>a.due>0 || a.sales.some(r=>r.status==="Abierta"));
 }
 
 type RequestLine={index:number;label:string;price:number;qty:number};

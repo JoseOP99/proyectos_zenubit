@@ -5,7 +5,7 @@ import type {Context} from "./panel";
 const accents=["var(--accent)","#066781","#14654d","#913a70","#ad4628","#4e4cb3"];
 const treatments=["Menú lateral y tarjetas","Panel compacto y alto contraste","Navegación superior y portada"];
 export function look(id:Business["id"],style?:Style):Style{
-  return style??{layout:id==="gimnasio"||id==="discoteca"?"Tecnológico":id==="ropa"||id==="panaderia"?"Editorial":"Esencial",color:"Original"};
+  return style??{layout:id==="discoteca"?"Tecnológico":id==="ropa"||id==="panaderia"?"Editorial":"Esencial",color:"Original"};
 }
 
 export function Appearance({ctx,design}:{ctx:Context;design:Style}){
