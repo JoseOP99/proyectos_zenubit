@@ -1,6 +1,7 @@
 "use client";
 
 import PublicMenu from "./menu";
+import {useColorMode} from "./color-mode";
 import Panel from "./panel";
 import Image from "next/image";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -32,11 +33,11 @@ function backdrop(id: Business["id"]) {
 
 export default function Home() {
   const [menu,setMenu]=useState("");
-  const [dark, setDark] = useState(false);
   const [code, setCode] = useState("");
   const [filter, setFilter] = useState("Todas");
   const [trial, setTrial] = useState<Profile | null>(null);
   const [business, setBusiness] = useState<Business>();
+  const [dark, toggleMode] = useColorMode(business?.id);
   const [error, setError] = useState("");
   const [local, setLocal] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -72,7 +73,6 @@ export default function Home() {
       setMenu(location.hash.match(/^#carta=([a-f0-9]{32})$/)?.[1]||"");
       const current=businesses.find(b=>b.id===location.hash.slice(1));
       setBusiness(current);
-      setDark((localStorage.getItem("zen-mode-"+(current?.id??"home"))??localStorage.theme)==="dark");
       window.scrollTo(0, 0);
       setError("");
     };
@@ -132,10 +132,7 @@ export default function Home() {
     <header><nav>
       <a href="#" className="logo"><Image className="mark" src="/zenubit.webp" alt="" width={36} height={36} unoptimized />Zenubit</a>
       {business && <a href="#" className="back">← Demos</a>}
-      <button className="theme" aria-label={dark ? "Modo claro" : "Modo oscuro"} onClick={() => {
-        localStorage.setItem("zen-mode-"+(business?.id??"home"),dark?"light":"dark");
-        setDark(!dark);
-      }}><Icon name={dark ? "sun" : "moon"} /></button>
+      <button className="theme" aria-label={dark ? "Modo claro" : "Modo oscuro"} onClick={toggleMode}><Icon name={dark ? "sun" : "moon"} /></button>
       <button disabled={busy} onClick={() => profile()}><Icon name="user" />{trial?.name || "Ingresar"}</button>
     </nav></header>
     <main>

@@ -175,3 +175,22 @@
 .clubStock p,.clubStock small{color:#d9d2ef;margin:2px 0;display:block}
 .clubStock strong{font-size:28px;font-variant-numeric:tabular-nums}
 @media(max-width:600px){.clubStock{padding:16px;gap:10px}.clubStock>div:first-child{flex-basis:100%}}
+
+/* Keep touch controls reachable on short screens, including landscape. */
+@media (max-width:800px) {
+  .studio .dock .more {max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain}
+  .studio .appearance {max-height:calc(100dvh - 24px);overflow-y:auto}
+  .studio .swatches button {width:44px;height:44px}
+  .studio .swatches {gap:10px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .site, .site header, .operations .box, .operations .sections, .storefront article {
+    transition:background-color .18s ease-out,border-color .18s ease-out,color .18s ease-out;
+  }
+  .appearance .samples button {transition:box-shadow .16s ease-out,background-color .16s ease-out,translate .16s ease-out}
+  .bookingSummary,.gymTicket .gymProducts {animation:enter .2s ease-out}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .appearance .samples button:hover {translate:0 -2px}
+  .gymProducts button:hover,.gymBill:hover {box-shadow:inset 0 0 0 1px var(--chart)}
+}

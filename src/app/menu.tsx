@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { businesses, orderLimit, type Menu } from "@/trial";
 import { look } from "./appearance";
+import {useColorMode} from "./color-mode";
 import type { Context } from "./panel";
 
 const money = (n:number) => "$"+n.toLocaleString("es-CO");
@@ -98,11 +99,11 @@ function Garment({options,counter}:{options:Product[];counter:(i:Product)=>React
   </article>
 }
 export default function PublicMenu({token,embedded,preview}:{token:string;embedded?:Menu;preview?:boolean}) {
-  const [dark,setDark]=useState(false);
   const request=useRef({body:"",nonce:""});
   const [reference,track]=useState("");
   const [remote,setMenu]=useState<Menu>();
   const menu=embedded??remote;
+  const [dark,toggleMode]=useColorMode(menu?.business);
   const [error,setError]=useState("");
   const [category,filter]=useState("");
   const [cart,setCart]=useState<Record<number,number>>({});
@@ -191,7 +192,7 @@ export default function PublicMenu({token,embedded,preview}:{token:string;embedd
   return <div data-layout={design.layout} data-color={design.color} className={"site storefront "+b.id+(embedded?" inlineMenu":dark?" dark":"")}>
     <div className="menuBody">
       <section className="cover" style={{backgroundImage:"linear-gradient(0deg,#120c09dc,transparent),url(/"+b.id+(shop?".jpg)":".webp)")}}>
-        {!embedded&&<button className="modeToggle" onClick={()=>setDark(!dark)}>{dark?"Modo claro":"Modo oscuro"}</button>}
+        {!embedded&&<button className="modeToggle" onClick={toggleMode}>{dark?"Modo claro":"Modo oscuro"}</button>}
         <span>{shop?"Colección · Ropa":food?"Menú del día":"Panadería"}</span>
         <h1>{menu.point||b.brand}</h1><span>{shop?"Elige tu talla · Envío o recogida":"Para recoger o a domicilio"} · COP</span>
       </section>
