@@ -68,37 +68,30 @@ export function Customer({ctx}:{ctx:Context}){
   const {business:b,trial,items}=ctx;
   const [date,setDate]=useState(day());
   const [choice,choose]=useState(0);
-  const [cart,change]=useState<Record<number,number>>({});
   const [done,finish]=useState(false);
-  const [category,filter]=useState("");
-  const clothing=b.id==="ropa";
   const gym=b.id==="gimnasio";
-  if (b.id==="panaderia"||b.id==="comida-rapida") {
+  const club=b.id==="discoteca";
+  const free=club&&trial.cover===false;
+  if (b.id==="panaderia"||b.id==="comida-rapida"||b.id==="ropa") {
     const menu=menuView(trial);
-    return <PublicMenu key={JSON.stringify(menu)} token="" embedded={menu}/>;
+    return <PublicMenu token="" embedded={menu} preview={ctx.preview}/>;
   }
   const list=items.filter(i=>!i.hidden&&i.available>0);
-  const selected=list.filter(i=>cart[i.index]);
-  const total=selected.reduce((n,i)=>n+i.price*cart[i.index],0);
   return <div className="customer">
-    <div className="cover" style={{backgroundImage:"linear-gradient(0deg,#121212e6,transparent),url(/"+b.id+(clothing||b.id==="discoteca"?".jpg":".webp")+")"}}>
-      <h2>{b.brand}</h2><span>{clothing?"Colección disponible":gym?"Elige tu plan":b.id==="discoteca"?"Entradas para esta noche":"Cortes y cuidado de barba"}</span>
+    <div className="cover" style={{backgroundImage:"linear-gradient(0deg,#121212e6,transparent),url(/"+b.id+(club?".jpg":".webp")+")"}}>
+      <h2>{b.brand}</h2><span>{gym?"Elige tu plan":club?free?"Entrada libre · Sin cover":"Entradas para esta noche":"Cortes y cuidado de barba"}</span>
     </div>
     {b.id==="barberia"?<Booking ctx={ctx} date={date} setDate={setDate} client/>:
-    <section className="box">
-      <h2>{clothing?"Prendas y tallas":gym?"Pases y membresías":"Elige tu zona"}</h2>
-      {clothing?<><div className="choices">{["",...new Set(list.map(i=>i.category))].map(c=><button key={c} aria-pressed={c===category} onClick={()=>filter(c)}>{c||"Todo"}</button>)}</div>
-        {list.filter(i=>!category||category===i.category).map(i=><div className="row" key={i.index}>
-          <div><strong>{i.label}</strong><small>{money(i.price)}</small></div>
-          <div className="stepper"><button aria-label={"Quitar "+i.label} disabled={!cart[i.index]} className="soft" onClick={()=>{change({...cart,[i.index]:cart[i.index]-1});finish(false)}}>−</button>
-          <b>{cart[i.index]||0}</b><button aria-label={"Agregar "+i.label} disabled={cart[i.index]>=i.available} onClick={()=>{change({...cart,[i.index]:(cart[i.index]||0)+1});finish(false)}}>+</button></div>
-        </div>)}
-        {!list.length&&<p>En este momento no hay prendas disponibles.</p>}
-      </>:<div className="options">{b.items.map(([name,amount],i)=><button key={name} aria-pressed={choice===i} onClick={()=>{choose(i);finish(false)}}>
+    !free&&<section className="box">
+      <h2>{gym?"Pases y membresías":"Elige tu zona"}</h2>
+      <div className="options">{b.items.map(([name,amount],i)=><button key={name} aria-pressed={choice===i} onClick={()=>{choose(i);finish(false)}}>
         <span>{name}{gym&&<small>{[1,30,90][i]} {i===0?"día":"días"}</small>}</span><strong>{money(amount)}</strong>
-      </button>)}</div>}
-      <button disabled={clothing&&!total} onClick={()=>finish(!done)}>{done?"Editar selección":"Revisar selección"} · {money(clothing?total:b.items[choice][1])}</button>
-      {done&&<div className="receiptNote"><strong>{clothing?selected.map(i=>cart[i.index]+" × "+i.label).join(", "):b.items[choice][0]}</strong><p>Presenta esta selección en {gym?"recepción":clothing?"caja":"taquilla"} para confirmar y pagar. Esta vista de prueba no realiza cobros.</p></div>}
+      </button>)}</div>
+      <button onClick={()=>finish(!done)}>{done?"Editar selección":"Revisar selección"} · {money(b.items[choice][1])}</button>
+      {done&&<div className="receiptNote"><strong>{b.items[choice][0]}</strong><p>Presenta esta selección en {gym?"recepción":"taquilla"} para confirmar y pagar. Esta vista de prueba no realiza cobros.</p></div>}
+    </section>}
+    {!!list.length&&<section className="box"><h2>{gym?"Tienda abierta sin membresía":club?"Carta del bar":"Cuidado en casa"}</h2>
+      {list.map(i=><div className="row" key={i.index}><span>{i.label}</span><strong>{money(i.price)}</strong></div>)}
     </section>}
   </div>;
 }

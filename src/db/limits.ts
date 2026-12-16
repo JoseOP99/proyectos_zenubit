@@ -14,6 +14,8 @@ export const quotas = {
   secret: { max: 10, windowMs: 10 * 60_000 },
   // Acciones que crean una sesion nueva: frena el llenado de la tabla.
   create: { max: 12, windowMs: 60 * 60_000 },
+  // Lectura periódica de cocina, agenda y catálogos ya creados.
+  read: { max: 3600, windowMs: 60 * 60_000 },
   // Uso normal de la demo.
   write: { max: 240, windowMs: 60 * 60_000 },
 } as const;

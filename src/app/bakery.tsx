@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { bakePlan, day, ingredients, phases } from "@/trial";
+import { bakePlan, day, ingredients } from "@/trial";
 import type { Context } from "./panel";
 
 export function Bakery({trial,items,busy,save}:Context) {
@@ -33,40 +33,42 @@ export function Bakery({trial,items,busy,save}:Context) {
     </div>
     {mode==="Tandas" && <div className="columns production">
       <section className="box">
-        <h2>En producción · {active.reduce((n,l)=>n+l.count,0)} uds.</h2>
+        <h2>En preparación · {active.reduce((n,l)=>n+l.count,0)} uds.</h2>
         {!active.length && <p>Sin tandas abiertas. Inicia una con el plan de horneado.</p>}
         {active.map(l=><article key={l.id}>
           <div className="between"><strong>#{l.id} · {items[l.index].label}</strong><b>{l.count} uds.</b></div>
           <small>{l.start?new Date(l.start).toLocaleString("es-CO",{timeZone:"America/Bogota",timeStyle:"short",dateStyle:"short"}):"Tanda anterior"}</small>
-          <ol className="phases">{phases.map((p,i)=><li key={p} className={l.phase>=i?"done":""} aria-current={l.phase===i?"step":undefined}>{p}</li>)}</ol>
-          {l.phase<phases.length-1 ? <button className="soft" disabled={busy} onClick={()=>save({action:"stage",id:l.id,phase:l.phase},"Tanda #"+l.id+" · "+phases[l.phase+1])}>Pasar a {phases[l.phase+1].toLowerCase()} →</button>:
           <form className="payment" onSubmit={async e=>{
             e.preventDefault();
             const good=Number(new FormData(e.currentTarget).get("good"));
-            await save({action:"stage",id:l.id,phase:l.phase,good},good+" a vitrina · "+(l.count-good)+" de merma");
+            await save({action:"finishBatch",id:l.id,phase:l.phase,good},good+" a vitrina · "+(l.count-good)+" de merma");
           }}><label>Unidades aptas de {l.count}<input name="good" type="number" required min={0} max={l.count} defaultValue={l.count}/></label>
-            <button disabled={busy}>Cerrar tanda</button><small>El resto queda registrado como merma.</small></form>}
+            <button disabled={busy}>Finalizar</button><small>El resto queda registrado como merma.</small></form>
         </article>)}
-        {history.length>0 && <><h3>Últimas tandas cerradas</h3>{history.slice(0,8).map(l=><details key={l.id}>
+        {history.length>0 && <><h3>Tandas finalizadas</h3>{history.slice(0,8).map(l=><details key={l.id}>
           <summary>#{l.id} · {items[l.index].label} · {l.good}/{l.count} aptas</summary>
           <small>{new Date(l.end!).toLocaleString("es-CO",{timeZone:"America/Bogota"})} · {l.count-l.good!} de merma</small>
           <p>{l.used?.map((g,i)=>g?ingredients[i]+" "+g+" g":null).filter(Boolean).join(" · ")}</p>
         </details>)}</>}
       </section>
       <form className="box" onSubmit={async e=>{e.preventDefault();await save({action:"batch",index,count:qty},"Tanda iniciada. Insumos descontados.")}}>
-        <h2>Plan de horneado</h2>
+        <h2>Nueva tanda</h2>
+        <details><summary>Plan de horneado sugerido</summary>
         <small>Sugerencia para un día según ventas de los 7 días anteriores, mínimo, vitrina y producción.</small>
         {plan.filter(p=>p.suggested>0).map(p=><button type="button" className="productLine" key={p.index} onClick={()=>pick(p.index)}>
           <span>{p.label}<small>{p.available} en vitrina · {p.average}/día · mínimo {p.minimum}</small></span><span>+{p.suggested} uds.</span>
         </button>)}
         {!plan.some(p=>p.suggested) && <p>Las existencias cubren la demanda estimada.</p>}
+        </details>
         {picker}
+        <div className="choices">{[12,25,50,100].map(n=><button type="button" key={n} aria-pressed={qty===n} onClick={()=>setQty(n)}>{n} uds.</button>)}</div>
         <label>Unidades a preparar<input type="number" min={1} max={9999} required value={qty||""} onChange={e=>setQty(+e.target.value)}/></label>
-        <div className="between"><b>Consumo de la tanda</b><button type="button" className="soft" onClick={()=>setMode("Recetas")}>Ver receta</button></div>
+        <details><summary>Consumo de la tanda</summary><div className="between"><button type="button" className="soft" onClick={()=>setMode("Recetas")}>Ver receta</button></div>
         {needed.map(m=><div className="row" key={m.i}>{m.name}<b>{m.grams} g</b></div>)}
+        </details>
         {missing && <button className="soft" type="button" onClick={()=>{choose(missing.i);setMode("Insumos")}}>Recibir {missing.name.toLowerCase()} · faltan {missing.grams-bakery.grams[missing.i]} g</button>}
         {!recipe.length && <p>Configura una receta para este pan.</p>}
-        <button disabled={busy||!!missing||!needed.length||chosen.hidden}>Iniciar tanda</button>
+        <button disabled={busy||!!missing||!needed.length||chosen.hidden}>Iniciar preparación</button>
       </form>
     </div>}
     {mode==="Recetas" && <form className="box" key={index} onSubmit={async e=>{

@@ -22,3 +22,8 @@ Los productos de muestra usan imágenes de referencia de [Unsplash](https://unsp
 | menu/15.jpg | [Unsplash](https://images.unsplash.com/photo-1621263764928-df1444c5e859) |
 | ropa.jpg | [Unsplash](https://images.unsplash.com/photo-1445205170230-053b83016050) |
 | discoteca.jpg | [Unsplash](https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3) |
+| collection/camiseta.jpg | [Unsplash](https://images.unsplash.com/photo-1581655353564-df123a1eb820) |
+| collection/jean.jpg | [Unsplash](https://images.unsplash.com/photo-1542272604-787c3835535d) |
+| collection/vestido.jpg | [Unsplash](https://images.unsplash.com/photo-1572804013309-59a88b7e92f1) |
+| collection/chaqueta.jpg | [Unsplash](https://images.unsplash.com/photo-1551028719-00167b16eac5) |
+| collection/bar.jpg | [Unsplash](https://images.unsplash.com/photo-1535958636474-b021ee887b13) |

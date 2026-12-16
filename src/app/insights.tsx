@@ -1,8 +1,9 @@
 import {useState} from "react";
-import {bakePlan, clubNight, nightOf, day, orders, phases, barbers, freeSlots} from "@/trial";
+import {bakePlan, clubNight, nightOf, day, orders, barbers, freeSlots} from "@/trial";
 import type {Context} from "./panel";
 
 const icons={
+  chat:"M4 18a9 9 0 1 1 4 3l-6 1 2-4ZM8 10h8M8 14h5",
   eye:"M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   check:"M20 11v9H4V4h10M9 10l4 4 8-10",
   home:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -22,7 +23,7 @@ const icons={
 export const links:Record<string,keyof typeof icons>={
   "Cierre de caja":"wallet",Tablero:"home",Socios:"users",Tienda:"cart",Cuentas:"clock",Agenda:"date",Ventas:"clock",
   Mostrador:"cart",Producción:"oven",Pedidos:"clock",Mesas:"cart",Cocina:"oven",Historial:"clock",Caja:"cart",
-  Ingreso:"users",Bar:"cart",Inventario:"box",Disponibilidad:"check",Carta:"menu",Catálogo:"menu",Deudas:"wallet",Gastos:"cash"
+  WhatsApp:"chat",Ingreso:"users",Bar:"cart",Inventario:"box",Disponibilidad:"check",Carta:"menu",Catálogo:"menu",Deudas:"wallet",Gastos:"cash"
 };
 export function Glyph({name}:{name:string}) {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={icons[name as keyof typeof icons]}/></svg>;
@@ -87,7 +88,7 @@ export function Activity({business:b,trial,items,open}:Context) {
       const plan=bakePlan(trial).filter(p=>p.suggested);
       title="Horneado de hoy";tab="Producción";
       note=plan.length?plan.length+(plan.length===1?" producto por preparar":" productos por preparar")+" según la demanda estimada.":"Vitrina y producción cubren la demanda estimada.";
-      list=[...active.map(l=>({name:items[l.index].label,detail:"Tanda #"+l.id+" · "+phases[l.phase],value:l.count+" uds."})),
+      list=[...active.map(l=>({name:items[l.index].label,detail:"Tanda #"+l.id+" · En preparación",value:l.count+" uds."})),
         ...plan.map(p=>({name:p.label,detail:"Sugerencia · "+p.available+" en vitrina",value:"+"+p.suggested+" uds."}))];
       break;
     }
@@ -110,7 +111,7 @@ export function Activity({business:b,trial,items,open}:Context) {
       const tickets=rows.filter(r=>nightOf(r)===clubNight());
       title="Turno de puerta";tab="Ingreso";
       note=tickets.filter(r=>r.status==="Ingresó").length+" de "+tickets.length+" entradas validadas";
-      list=b.items.map(([name])=>{
+      list=[...new Set(tickets.map(r=>r.detail))].map(name=>{
         const zone=tickets.filter(r=>r.detail===name);
         return {name,detail:zone.filter(r=>r.status==="En lista").length+" por ingresar",value:zone.filter(r=>r.status==="Ingresó").length+" validadas"};
       });
@@ -130,7 +131,7 @@ export function Activity({business:b,trial,items,open}:Context) {
       note="Comandas abiertas por etapa";
       list=["En cocina","En preparación","Listo"].map(name=>{
         const orders=sell.filter(s=>s.status===name);
-        return {name:name==="En cocina"?"En espera":name,detail:orders.map(r=>r.note||r.customer).join(", ")||"Sin comandas",value:String(orders.length)};
+        return {name:name==="En cocina"?"En espera":name,detail:orders.map(r=>r.table?"Mesa "+r.table:r.note||r.customer).join(", ")||"Sin comandas",value:String(orders.length)};
       });
       break;
     }

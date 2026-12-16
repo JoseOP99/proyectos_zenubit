@@ -5,7 +5,7 @@ import { purgeExpired } from "@/db/cleanup";
 import { allow, clientOf, type Quota } from "@/db/limits";
 import { getDb } from "@/db";
 import { examples, sessions } from "@/db/schema";
-import { businesses, change, nameOf, seed, upgrade, menuView, menuPhone } from "@/trial";
+import { businesses, change, nameOf, seed, upgrade, menuView, menuPhone, recordRequest } from "@/trial";
 
 const local = process.env.NODE_ENV === "development" && process.env.DEMO_MEMORY === "1";
 type Session = typeof sessions.$inferSelect;
@@ -16,7 +16,8 @@ const fail = (error: string, status = 400) => NextResponse.json({ error }, { sta
 // Cuanto cuesta cada accion: crear sesiones y probar claves se limitan fuerte.
 function quotaOf(action: unknown): Quota {
   if (action === "issue" || action === "login") return "secret";
-  if (action === "explore" || action === "start") return "create";
+  if (action === "explore" || action === "menu") return "read";
+  if (action === "start") return "create";
   return "write";
 }
 function respond(row?: Session) {
@@ -65,6 +66,36 @@ export async function POST(request: NextRequest) {
       { error: "Demasiadas peticiones. Intenta de nuevo en un rato." },
       { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
     );
+    if (body.action==="requestOrder") {
+      const key=body.key;
+      let session:Session|undefined;
+      if(key){
+        if(typeof key!=="string" || !/^[0-9a-f]{32}$/.test(key)) return fail("Enlace inválido.");
+        session=local?[...cache.values()].find(s=>s.data.menuKey===key):
+          (await getDb().select().from(sessions).where(and(sql`${sessions.data}->>'menuKey' = ${key}`,gt(sessions.expires,new Date()))).limit(1))[0];
+      } else if(["ropa","comida-rapida"].includes(body.business)) {
+        const cookie=body.preview===true?"zen_explore_"+body.business:"zen_trial";
+        session=await read(request.cookies.get(cookie)?.value);
+      }
+      const row=current(session);
+      if(!row || row.data.business!==body.business) return fail("Este enlace ya no está disponible.",404);
+      if((row.data.menuPhone??"")!==(body.phone??"") || (row.data.menuPoint??"")!==(body.point??"")) return fail("El destino cambió. Actualiza el carrito.",409);
+      const data=structuredClone(row.data);
+      let number;
+      try { number=recordRequest(data,body); }
+      catch(e){return fail(e instanceof Error?e.message:"Revisa los productos.")}
+      if(data.requests?.length!==row.data.requests?.length){
+        const conflict=()=>fail("La carta cambió. Vuelve a intentar para confirmar.",409);
+        const revision=row.revision+1;
+        if(local){
+          if(cache.get(row.digest)?.revision!==row.revision) return conflict();
+          cache.set(row.digest,{...row,data,revision});
+        } else if(!(await getDb().update(sessions).set({data,revision}).where(and(
+          eq(sessions.digest,row.digest),eq(sessions.revision,row.revision),gt(sessions.expires,new Date())
+        )).returning({revision:sessions.revision})).length) return conflict();
+      }
+      return NextResponse.json({number},{headers:{"Cache-Control":"no-store"}});
+    }
     if (body.action === "menu") {
       const key = body.key;
       if (typeof key !== "string" || !/^[0-9a-f]{32}$/.test(key)) return fail("Enlace inválido.");
@@ -73,7 +104,7 @@ export async function POST(request: NextRequest) {
           sql`${sessions.data}->>'menuKey' = ${key}`, gt(sessions.expires,new Date())
         )).limit(1))[0];
       const data = current(session)?.data;
-      if (!data || !["panaderia","comida-rapida"].includes(data.business)) return fail("Esta carta ya no está disponible.",404);
+      if (!data || !["panaderia","comida-rapida","ropa"].includes(data.business)) return fail("Esta carta ya no está disponible.",404);
       return NextResponse.json(menuView(data), {headers:{"Cache-Control":"no-store"}});
     }
     if (body.action === "logout") {
@@ -96,6 +127,9 @@ export async function POST(request: NextRequest) {
     const row = await read(request.cookies.get(cookie)?.value);
     if (body.action === "explore" && scope) {
       if (row && row.data.business === scope.id) return respond(row);
+      const creation=await allow("create",clientOf(request),local);
+      if (!creation.ok) return NextResponse.json({error:"Límite de nuevas demos. Inténtalo más tarde."},
+        {status:429,headers:{"Retry-After":String(creation.retryAfter)}});
       const token = randomBytes(32).toString("hex");
       const session = {
         digest:hash(token), revision:0, expires:new Date(Date.now()+48*3600000),
@@ -137,16 +171,16 @@ export async function POST(request: NextRequest) {
     if (!business || business.id !== row.data.business) return fail("Cuenta asignada a otro negocio.", 403);
     const data = structuredClone(row.data);
     if (body.action === "publishMenu" || body.action === "closeMenu") {
-      if (!["panaderia","comida-rapida"].includes(data.business)) return fail("Negocio sin carta.");
+      if (!["panaderia","comida-rapida","ropa"].includes(data.business)) return fail("Negocio sin carta.");
       if (body.action === "closeMenu") {
         delete data.menuKey;
         delete data.menuPhone;
         delete data.menuPoint;
       } else {
         try {
-          if (publicMode && business.id!=="comida-rapida" && body.phone) return fail("Configura el número en un perfil privado.");
+          if (publicMode && business.id==="panaderia" && body.phone) return fail("Configura el número en un perfil privado.");
           data.menuPhone=menuPhone(body.phone);
-          data.menuPoint=business.id==="comida-rapida" && body.point ? nameOf(body.point) : undefined;
+          data.menuPoint=business.id!=="panaderia" && body.point ? nameOf(body.point) : undefined;
         } catch (error) { return fail(error instanceof Error ? error.message : "Revisa los datos del punto."); }
         data.menuKey ??= randomBytes(16).toString("hex");
       }

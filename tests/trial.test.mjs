@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barbers, dayBook, freeSlots, menuPhone, onMenu, businesses, change, inventory, menuView, bakePlan, orders, clubNight, seed, upgrade, day, balance } from "../src/trial.ts";
+import { barbers, dayBook, freeSlots, menuPhone, onMenu, businesses, change, inventory, menuView, bakePlan, orders, clubNight, seed, upgrade, day, balance, openAccounts, recordRequest, servicePayments } from "../src/trial.ts";
 
 function example(id="panaderia"){
   const b=businesses.find(b=>b.id===id);
@@ -197,4 +197,99 @@ test("cierre de los seis negocios, abono y conservación del corte previo",()=>{
     assert.equal(data.closings[0].difference,-1500);
     assert.equal(data.closings[1].difference,-1000);
   }
+});
+
+test("cada caja suma consumos, aplica abonos en orden y cierra sin duplicar",()=>{
+  for (const b of businesses){
+    const {data,act}=example(b.id);
+    const cart=data.products.map((_,i)=>Number(i===0));
+    const price=data.products[0].price;
+    const food=b.id==="comida-rapida";
+    act({action:"sale",cart,customer:"José",credit:true,table:food?"14":""});
+    const account=orders(data)[0].account;
+    const current=()=>openAccounts(data).find(a=>a.id===account);
+    act({action:"sale",cart,account});
+    assert.equal(current().due,2*price);
+    assert.equal(current().customer,"José");
+    if(food){
+      assert.equal(orders(data)[0].table,"14");
+      assert.throws(()=>act({action:"sale",cart,customer:"Eva",credit:true,table:"14"}));
+    }
+    act({action:"payAccount",account,amount:price+100});
+    assert.equal(current().due,price-100);
+    assert.equal(balance(current().sales[1]),0);
+    if(food)assert.ok(current().sales.every(r=>r.status==="En cocina"));
+    assert.throws(()=>act({action:"payAccount",account,amount:price}));
+    act({action:"payAccount",account,amount:price-100});
+    assert.equal(current(),undefined);
+    assert.throws(()=>act({action:"sale",account,cart}));
+  }
+});
+
+test("WhatsApp valida los productos, conserva el número y cobra solo al confirmar",()=>{
+  for(const id of ["ropa","comida-rapida"]){
+    const {data,act}=example(id);
+    const {label,price,index}=inventory(data)[0];
+    const available=()=>inventory(data)[index].available;
+    const before=available();
+    const line={index,label,price,qty:2};
+    const order={nonce:crypto.randomUUID(),customer:"José",delivery:"Domicilio",address:"Calle 9",lines:[line]};
+    assert.throws(()=>recordRequest(data,{...order,lines:[{...line,price:1}]}));
+    assert.throws(()=>recordRequest(data,{...order,lines:[line,line]}));
+    assert.throws(()=>recordRequest(data,{...order,address:""}));
+    const number=recordRequest(data,order);
+    assert.equal(recordRequest(data,order),number);
+    assert.equal(data.requests.length,1);
+    assert.equal(orders(data).length,65);
+    assert.equal(available(),before);
+    assert.ok(!("requests" in menuView(data)));
+    const confirm={action:"resolveRequest",number,result:"sale"};
+    act(confirm);
+    assert.equal(orders(data)[0].price,2*price);
+    assert.equal(orders(data)[0].reference,number);
+    assert.throws(()=>act(confirm));
+    assert.equal(orders(data).length,66);
+    if(id==="ropa")assert.equal(available(),before-2);
+    else assert.equal(orders(data)[0].status,"En cocina");
+    const next=recordRequest(data,{...order,nonce:crypto.randomUUID()});
+    act({...confirm,number:next,result:"cancel"});
+    assert.throws(()=>act({...confirm,number:next}));
+  }
+});
+
+test("entrada libre, cover opcional y cerveza en la cuenta del invitado",()=>{
+  const {data,act}=example("discoteca");
+  const list=data.records.discoteca;
+  assert.equal(data.cover,false);
+  act({action:"add",customer:"José",item:0});
+  assert.equal(list[0].price,0);
+  act({action:"advance",index:0});
+  assert.equal(servicePayments(data).length,0);
+  const cart=data.products.map(p=>Number(p.label==="Cerveza nacional"));
+  act({action:"sale",member:list[0].id,credit:true,cart});
+  assert.equal(orders(data)[0].customer,"José");
+  act({action:"cover",cover:true});
+  act({action:"add",customer:"Luis",item:1});
+  assert.equal(servicePayments(data).length,1);
+  assert.ok(list[0].price>0);
+});
+
+test("50 croissants pasan a vitrina de una vez y solo una vez",()=>{
+  const {data,act}=example();
+  const before=inventory(data)[0].available;
+  act({action:"batch",index:0,count:50});
+  const {id,phase}=data.bakery.batches.at(-1);
+  const finish={action:"finishBatch",id,phase,good:50};
+  act(finish);
+  assert.equal(inventory(data)[0].available,before+50);
+  assert.throws(()=>act(finish));
+});
+
+test("el estilo se limita al perfil y llega al menú sin datos internos",()=>{
+  const {data,act}=example("ropa");
+  const style={layout:"Tecnológico",color:"Bosque"};
+  act({action:"style",style});
+  assert.deepEqual(menuView(data).style,style);
+  assert.throws(()=>act({action:"style",style:{...style,color:"inexistente"}}));
+  assert.equal(example("ropa").data.style,undefined);
 });

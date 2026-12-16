@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { businesses, orderLimit, type Menu } from "@/trial";
+import { look } from "./appearance";
 import type { Context } from "./panel";
 
 const money = (n:number) => "$"+n.toLocaleString("es-CO");
@@ -14,13 +15,13 @@ export function Sharing({trial,busy,save,preview,open}:Context) {
   const [configure,setConfigure]=useState(false);
   const [point,setPoint]=useState(trial.menuPoint??"");
   const [phone,setPhone]=useState(trial.menuPhone??"");
-  if(food) return <section className="box sharing point">
+  if(food||trial.business==="ropa") return <section className="box sharing point">
     <div className="between">
-      <div><h2>Menú para clientes</h2><small>{key?(trial.menuPoint||"Comida Rápida Zenubit")+(trial.menuPhone?" · WhatsApp +"+trial.menuPhone:" · El cliente elige el contacto"):"Elige dónde recibir los pedidos del menú."}</small></div>
-      <button className="soft" onClick={()=>open("Disponibilidad")}>Disponibilidad ↗</button>
+      <div><h2>{food?"Menú para clientes":"Tienda en línea"}</h2><small>{key?(trial.menuPoint||businesses.find(b=>b.id===trial.business)?.brand)+(trial.menuPhone?" · WhatsApp +"+trial.menuPhone:" · El cliente elige el contacto"):"Elige dónde recibir los pedidos del menú."}</small></div>
+      {food&&<button className="soft" onClick={()=>open("Disponibilidad")}>Disponibilidad ↗</button>}
     </div>
     {key && <div className="actions">
-      <a className="viewMenu" href={publicLink(key)} target="_blank" rel="noreferrer">Abrir menú ↗</a>
+      <a className="viewMenu" href={publicLink(key)} target="_blank" rel="noreferrer">{food?"Abrir menú":"Abrir tienda"} ↗</a>
       <button className="soft" onClick={()=>copy(publicLink(key),setCopied)}>{copied?"Enlace copiado":"Copiar enlace"}</button>
       <button className="soft" aria-expanded={configure} onClick={()=>{
         setPhone(trial.menuPhone??"");setPoint(trial.menuPoint??"");setConfigure(!configure);
@@ -42,7 +43,7 @@ export function Sharing({trial,busy,save,preview,open}:Context) {
         if(await save({action:"closeMenu"},"Enlace desactivado.")){setConfigure(false);setPhone("");setPoint("")}
       }}>Desactivar enlace</button>}
     </form>}
-    {key && <small>El enlace vence con la demo. Confirma los pedidos recibidos por WhatsApp en Mesas.</small>}
+    {key && <small>El enlace vence con la demo. Revisa las solicitudes en la sección WhatsApp.</small>}
   </section>;
   return <section className="box sharing">
     <div className="between">
@@ -70,6 +71,12 @@ async function copy(value:string,done:(ok:boolean)=>void) {
 }
 
 export function ProductPhoto({item,business}:{item:{label:string;index:number};business:string}) {
+  if(business==="ropa"){
+    const name=item.label.split(" · ")[0].toLowerCase();
+    const src=["camiseta","jean","vestido","chaqueta"].includes(name)?"/collection/"+name+".jpg":"/ropa.jpg";
+    return <span className="dish" aria-hidden style={{backgroundImage:"url("+src+")"}}/>;
+  }
+  if(business==="discoteca"&&item.label==="Cerveza nacional")return <span className="dish" aria-hidden style={{backgroundImage:"url(/collection/bar.jpg)"}}/>;
   const businessData=businesses.find(b=>b.id===business);
   const id=business==="panaderia"?item.index:item.label==="Coca-Cola 400 ml"?6:item.index+10;
   if (!["panaderia","comida-rapida"].includes(business)) return null;
@@ -79,7 +86,21 @@ export function ProductPhoto({item,business}:{item:{label:string;index:number};b
   return <span className="dish" aria-hidden style={{backgroundImage:"url(/menu/"+id+".jpg)"}}/>;
 }
 
-export default function PublicMenu({token,embedded}:{token:string;embedded?:Menu}) {
+type Product=Menu["items"][number];
+function Garment({options,counter}:{options:Product[];counter:(i:Product)=>React.ReactNode}){
+  const [size,choose]=useState<number>();
+  const item=options.find(i=>i.index===size)??options.find(i=>i.available)??options[0];
+  return <article>
+    <ProductPhoto item={item} business="ropa"/>
+    <div className="between"><h2>{item.label.split(" · ")[0]}</h2><strong>{money(item.price)}</strong></div>
+    <div className="sizes">{options.map(i=><button key={i.index} className="soft" aria-label={"Talla "+i.label} aria-pressed={item.index===i.index} disabled={!i.available} onClick={()=>choose(i.index)}>{i.label.split(" · ")[1]||"Única"}</button>)}</div>
+    <div className="between"><small>{item.available?item.available+" en stock":"Agotado"}</small>{counter(item)}</div>
+  </article>
+}
+export default function PublicMenu({token,embedded,preview}:{token:string;embedded?:Menu;preview?:boolean}) {
+  const [dark,setDark]=useState(false);
+  const request=useRef({body:"",nonce:""});
+  const [reference,track]=useState("");
   const [remote,setMenu]=useState<Menu>();
   const menu=embedded??remote;
   const [error,setError]=useState("");
@@ -125,10 +146,10 @@ export default function PublicMenu({token,embedded}:{token:string;embedded?:Menu
     return ()=>controller.abort();
   },[token]);
 
-  const update=useEffectEvent((fresh:Menu)=>{if(!checking)reconcile(fresh)});
+  const update=useEffectEvent((fresh:Menu)=>{if(!checking&&!reference)reconcile(fresh)});
   const markExpired=useEffectEvent(()=>{setExpired(true);dialog.current?.close()});
   useEffect(()=>{
-    if(!token||menu?.business!=="comida-rapida"||expired) return;
+    if(!token||!menu?.business||menu.business==="panaderia"||expired) return;
     const controller=new AbortController();
     let fetching=false;
     const refresh=async()=>{
@@ -150,11 +171,14 @@ export default function PublicMenu({token,embedded}:{token:string;embedded?:Menu
   if(!menu) return <main className="site"><h2>{error || "Abriendo la carta…"}</h2></main>;
   const b=businesses.find(b=>b.id===menu.business)!;
   const food=b.id==="comida-rapida";
+  const shop=b.id==="ropa";
+  const design=look(b.id,menu.style);
   const dishes=menu.items.filter(i=>(!category||i.category===category) && (i.label+" "+(i.description??"")+" "+i.category).toLowerCase().includes(query.trim().toLowerCase()));
   const chosen=menu.items.filter(i=>cart[i.index]);
   const total=chosen.reduce((n,i)=>n+i.price*cart[i.index],0);
   const units=chosen.reduce((n,i)=>n+cart[i.index],0);
   function adjust(i:Menu["items"][number],delta:number) {
+    if(reference){dialog.current?.showModal();return}
     setCart(old=>({...old,[i.index]:Math.min(i.available??orderLimit,Math.max(0,(old[i.index]||0)+delta))}));
   }
   function counter(i:Menu["items"][number]) {
@@ -164,26 +188,30 @@ export default function PublicMenu({token,embedded}:{token:string;embedded?:Menu
       <button disabled={n>=(i.available??orderLimit)} type="button" aria-label={"Agregar "+i.label} onClick={()=>adjust(i,1)}>{i.available===0?"Agotado":n?"+":"+ Agregar"}</button>
     </div>;
   }
-  return <div className={"site storefront "+b.id+(embedded?" inlineMenu":"")}>
+  return <div data-layout={design.layout} data-color={design.color} className={"site storefront "+b.id+(embedded?" inlineMenu":dark?" dark":"")}>
     <div className="menuBody">
-      <section className="cover" style={{backgroundImage:"linear-gradient(0deg,#120c09dc,transparent),url(/"+b.id+".webp)"}}>
-        <h1>{menu.point||b.brand}</h1><span>Para recoger o a domicilio · COP</span>
+      <section className="cover" style={{backgroundImage:"linear-gradient(0deg,#120c09dc,transparent),url(/"+b.id+(shop?".jpg)":".webp)")}}>
+        {!embedded&&<button className="modeToggle" onClick={()=>setDark(!dark)}>{dark?"Modo claro":"Modo oscuro"}</button>}
+        <span>{shop?"Colección · Ropa":food?"Menú del día":"Panadería"}</span>
+        <h1>{menu.point||b.brand}</h1><span>{shop?"Elige tu talla · Envío o recogida":"Para recoger o a domicilio"} · COP</span>
       </section>
       {food && <input className="dishSearch" value={query} onChange={e=>setQuery(e.target.value)} type="search" aria-label="Buscar en el menú" placeholder="Buscar un plato o una bebida"/>}
       <div className="choices">
-        {["",...new Set(menu.items.map(i=>i.category))].map(c=><button key={c} aria-pressed={category===c} onClick={()=>filter(c)}>{c||"Todo el menú"}</button>)}
+        {["",...new Set(menu.items.map(i=>i.category))].map(c=><button key={c} aria-pressed={category===c} onClick={()=>filter(c)}>{c||(shop?"Toda la colección":"Todo el menú")}</button>)}
       </div>
       {warning && <p className="menuWarning" role="status">{warning}</p>}
-      <div className="dishes">
+      {shop?<div className="collection">
+        {[...new Set(dishes.map(i=>i.label.split(" · ")[0]))].map(name=><Garment key={name} options={dishes.filter(i=>i.label.split(" · ")[0]===name)} counter={counter}/>)}
+      </div>:<div className="dishes">
         {dishes.map(i=><article key={i.index} className={cart[i.index]?"chosen":""}>
           <ProductPhoto item={i} business={b.id}/>
           <div><small>{i.category}</small><h2>{i.label}</h2><p>{i.description}</p></div>
           <div className="between"><strong>{money(i.price)}</strong>{counter(i)}</div>
         </article>)}
-      </div>
+      </div>}
       {!menu.items.length?<p>Por ahora no hay productos disponibles.</p>:!dishes.length&&<button className="soft" onClick={()=>{filter("");setQuery("")}}>Sin resultados · Ver todo</button>}
       {error && <p role="alert">{error}</p>}
-      {!!units && <button className="basket" onClick={()=>{setMessage("");setError("");dialog.current?.showModal()}}>Ver mi pedido · {units}<strong key={total}>{money(total)} →</strong></button>}
+      {(!!units||!!reference) && <button className="basket" onClick={()=>{if(!reference)setMessage("");setError("");dialog.current?.showModal()}}>{reference?reference+" · Ver solicitud":<>{shop?"Ver carrito":"Ver mi pedido"} · {units}<strong key={total}>{money(total)} →</strong></>}</button>}
       <footer>Menú de demostración · Zenubit</footer>
     </div>
     <dialog ref={dialog} aria-label="Mi pedido">
@@ -198,10 +226,26 @@ export default function PublicMenu({token,embedded}:{token:string;embedded?:Menu
           if(!reconcile(fresh)) return;
           setWarning("");
           setCopied(false);
-          setMessage(["*Pedido · "+b.brand+"*",menu.point&&"Punto: "+menu.point,...chosen.map(i=>cart[i.index]+" × "+i.label+" · "+money(i.price)+" c/u · "+money(cart[i.index]*i.price)),
+          let number="";
+          if(food||shop){
+            const order={customer:fields.get("customer"),address:fields.get("address"),note:fields.get("note"),
+              delivery:delivery?"Domicilio":"Para recoger",lines:chosen.map(({label,index,price})=>({label,index,price,qty:cart[index]}))};
+            const body=JSON.stringify(order);
+            if(request.current.body!==body) request.current={body,nonce:crypto.randomUUID()};
+            const response=await fetch("/api/trial",{method:"POST",headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({...order,nonce:request.current.nonce,action:"requestOrder",business:b.id,key:token,preview:!!preview,phone:menu.phone,point:menu.point})});
+            const result=await response.json();
+            if(!response.ok)throw Error(result.error||"No se pudo guardar el pedido.");
+            number=result.number;
+            track(number);
+            if(embedded)window.dispatchEvent(new Event("zen-order"));
+          }
+          const text=["*Pedido "+number+" · "+b.brand+"*",menu.point&&"Punto: "+menu.point,...chosen.map(i=>cart[i.index]+" × "+i.label+" · "+money(i.price)+" c/u · "+money(cart[i.index]*i.price)),
             "Total productos: "+money(total)+" COP","Nombre: "+fields.get("customer"),
             delivery?"Domicilio: "+fields.get("address")+" (envío por confirmar)":"Para recoger",
-            fields.get("note") && "Indicaciones: "+fields.get("note")].filter(Boolean).join("\n"));
+            fields.get("note") && "Indicaciones: "+fields.get("note")].filter(Boolean).join("\n");
+          setMessage(text);
+          if(number&&dialog.current?.open)location.assign("https://wa.me/"+(fresh.phone||"")+"?text="+encodeURIComponent(text));
         }catch(e){if(e instanceof ClosedMenu)setExpired(true);else setError((e as Error).message)}
         finally {setChecking(false)}
       }}>
@@ -219,11 +263,12 @@ export default function PublicMenu({token,embedded}:{token:string;embedded?:Menu
           {delivery && <label>Dirección de entrega<input required name="address" maxLength={120}/><small>El negocio confirma el costo del envío.</small></label>}
           <label>Indicaciones (opcional)<input name="note" maxLength={140}/></label>
           {error && <p role="alert">{error}</p>}
-          <button disabled={!units}>{checking?"Verificando…":"Revisar pedido →"}</button>
+          {(food||shop)&&<small>Usa datos de prueba. Al continuar se guardarán tus datos y el pedido en esta demo. Envía el mensaje por WhatsApp para que el negocio lo confirme.</small>}
+          <button className={food||shop?"whatsapp":""} disabled={!units}>{checking?"Verificando…":food||shop?"Continuar por WhatsApp ↗":"Revisar pedido →"}</button>
         </fieldset>
       </form>
       {message && <>
-        <h2>Revisa tu pedido</h2>
+        <h2>{reference?reference+" · Por confirmar":"Revisa tu pedido"}</h2>
         <p className="draft">{message}</p>
         <small>{menu.phone?"Destino +"+menu.phone+".":"Elige el contacto en WhatsApp."} Tú decides si envías el mensaje. El negocio debe confirmar tu pedido.</small>
         {error && <p role="alert">{error}</p>}
@@ -232,13 +277,17 @@ export default function PublicMenu({token,embedded}:{token:string;embedded?:Menu
           try {
             checkId.current++;
             const fresh=embedded??await readMenu(token);
-            if(reconcile(fresh) && dialog.current?.open) location.assign("https://wa.me/"+(fresh.phone||"")+"?text="+encodeURIComponent(message));
+            if(reference && (fresh.phone!==menu.phone||fresh.point!==menu.point))throw Error("El destino cambió. Consulta al negocio antes de reenviar.");
+            if((reference||reconcile(fresh)) && dialog.current?.open) location.assign("https://wa.me/"+(fresh.phone||"")+"?text="+encodeURIComponent(message));
           } catch(e) {
             if(e instanceof ClosedMenu)setExpired(true);else setError((e as Error).message);
           } finally {setChecking(false)}
         }}>{checking?"Verificando…":"Enviar pedido por WhatsApp ↗"}</button>
         <div className="actions"><button className="soft" onClick={()=>copy(message,setCopied)}>{copied?"Copiado":"Copiar pedido"}</button>
-        <button className="soft" disabled={checking} onClick={()=>setMessage("")}>Editar</button></div>
+        {reference?<button className="soft" disabled={checking} onClick={()=>{
+          setMessage("");track("");request.current={body:"",nonce:""};setCart({});setDelivery(false);
+          dialog.current?.querySelector("form")?.reset();dialog.current?.close();
+        }}>Nuevo pedido</button>:<button className="soft" disabled={checking} onClick={()=>setMessage("")}>Editar</button>}</div>
       </>}
     </dialog>
   </div>;

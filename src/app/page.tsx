@@ -61,21 +61,24 @@ export default function Home() {
     } catch { /* Reintentar en el siguiente intervalo. */ }
   });
   useEffect(() => {
-    if (trial?.business !== "comida-rapida" && trial?.business !== "barberia") return;
+    if (trial?.business !== "comida-rapida" && trial?.business !== "barberia" && trial?.business !== "ropa") return;
     const poll = setInterval(refresh, 5000);
-    return () => clearInterval(poll);
+    window.addEventListener("zen-order",refresh);
+    return () => { clearInterval(poll);window.removeEventListener("zen-order",refresh); };
   }, [trial?.business]);
 
   useEffect(() => {
     const sync = () => {
       setMenu(location.hash.match(/^#carta=([a-f0-9]{32})$/)?.[1]||"");
-      setBusiness(businesses.find(b => b.id === location.hash.slice(1)));
+      const current=businesses.find(b=>b.id===location.hash.slice(1));
+      setBusiness(current);
+      setDark((localStorage.getItem("zen-mode-"+(current?.id??"home"))??localStorage.theme)==="dark");
       window.scrollTo(0, 0);
       setError("");
     };
     window.addEventListener("hashchange", sync);
     const init = async () => {
-      setDark(localStorage.theme === "dark");
+
       sync();
       if (!started.current) {
         started.current = true;
@@ -130,7 +133,7 @@ export default function Home() {
       <a href="#" className="logo"><Image className="mark" src="/zenubit.webp" alt="" width={36} height={36} unoptimized />Zenubit</a>
       {business && <a href="#" className="back">← Demos</a>}
       <button className="theme" aria-label={dark ? "Modo claro" : "Modo oscuro"} onClick={() => {
-        localStorage.theme = dark ? "light" : "dark";
+        localStorage.setItem("zen-mode-"+(business?.id??"home"),dark?"light":"dark");
         setDark(!dark);
       }}><Icon name={dark ? "sun" : "moon"} /></button>
       <button disabled={busy} onClick={() => profile()}><Icon name="user" />{trial?.name || "Ingresar"}</button>
@@ -253,9 +256,11 @@ function Preview({business}: {business: Business}) {
       started.current = true;
       refresh(false);
     }
-    if (business.id !== "comida-rapida" && business.id !== "barberia") return;
-    const timer = setInterval(() => refresh(true), 5000);
-    return () => clearInterval(timer);
+    if (business.id !== "comida-rapida" && business.id !== "barberia" && business.id !== "ropa") return;
+    const syncOrder=()=>refresh(true);
+    window.addEventListener("zen-order",syncOrder);
+    const timer = setInterval(syncOrder, 5000);
+    return () => {clearInterval(timer);window.removeEventListener("zen-order",syncOrder)};
   },[business.id]);
 
   return <>

@@ -55,7 +55,9 @@ src/
     panel.tsx           caja, servicios, cocina, inventario, catálogo y cuentas
     bakery.tsx          producción, recetas e insumos
     insights.tsx        operación por negocio, indicadores visuales y gráficos
-    menu.tsx            enlace para clientes y revisión de pedidos
+    menu.tsx            tienda, carta pública y solicitudes de WhatsApp
+    appearance.tsx      estilos y paletas por sesión
+    design.css          variantes de interfaz y adaptación móvil
     availability.tsx    disponibilidad diaria de la carta
     views.tsx           vista de cliente, agenda y cierre de caja
     food.css            estilos de carta, disponibilidad, caja y agenda
@@ -123,18 +125,23 @@ NODE_OPTIONS=--use-system-ca npm install <paquete>
 
 ### Producto y pruebas
 
+- Desde Diseño elige Esencial, Tecnológico o Editorial y una paleta por sesión. El botón de sol o luna guarda la preferencia de cada negocio en este navegador.
+- Para vender a crédito, elige Abrir cuenta en la caja del negocio, añade productos y escribe el nombre. Para el siguiente consumo selecciona la cuenta por nombre y saldo. En comida rápida puedes pulsar una mesa o escribir otro número o zona. Cada comanda conserva su hora independiente.
+- En Deudas puedes revisar los consumos, agregar productos, abonar o cobrar el saldo. El abono se aplica primero al consumo más antiguo. Un nuevo consumo nunca se añade automáticamente por coincidencia de nombre.
+- La configuración, las solicitudes y las cuentas usan zenubit_demo.sessions.data en Neon con control de revisión. No hace falta una migración adicional. Las consultas periódicas usan un límite independiente de la creación de sesiones.
+
 Los tableros incluyen hoy, 7 y 30 días según la fecha de Colombia. Las ventas corresponden al pedido registrado. La caja neta suma cobros de productos, abonos y servicios efectivamente registrados y resta los gastos. Las deudas son saldos de clientes pendientes de cobro. Los abonos se registran con la fecha de pago.
 
 Las seis demos incluyen tablero de siete días, filtro por referencia, ranking y alta de productos. Cinco usan inventario con alertas por mínimo. Comida rápida usa disponibilidad por día. Los ejemplos están en src/trial.ts y la interfaz en src/app/panel.tsx y panel.css. Cada perfil nuevo comienza con 65 ventas simuladas, ejemplos de gastos y saldos pendientes. El catálogo permite editar precios y pausar ventas. La carta guarda las descripciones de los platos. Los registros anteriores mantienen los importes originales.
 
-- Panadería. En Producción, revisar las recetas por pieza y las existencias de insumos en gramos. Cada tanda reserva y descuenta su consumo una vez al iniciarse. Pasa por amasado, fermentación, horno y enfriado. Al cerrar la tanda, solo las piezas aptas pasan a vitrina. La diferencia se registra como pérdida de tanda. Inventario permite registrar bajas posteriores con motivo, recibir bebidas y lácteos y filtrar por mínimo. Las recetas y fotos son ejemplos. Los productos nuevos de horno requieren guardar una receta. Las tandas antiguas se recuperan en la fase de horno sin volver a descontar ingredientes.
+- Panadería. En Producción, revisar las recetas por pieza y las existencias de insumos en gramos. Cada tanda reserva y descuenta su consumo una vez al iniciarse. La tanda aparece en preparación. Pulsa Finalizar indicando las unidades aptas. Al cerrar la tanda, solo las piezas aptas pasan a vitrina. La diferencia se registra como pérdida de tanda. Inventario permite registrar bajas posteriores con motivo, recibir bebidas y lácteos y filtrar por mínimo. Las recetas y fotos son ejemplos. Los productos nuevos de horno requieren guardar una receta. Las tandas antiguas se recuperan en preparación sin volver a descontar ingredientes.
 - Plan de horneado. La sugerencia es el mínimo más la venta diaria media de los siete días completos anteriores, redondeada hacia arriba, menos existencias y unidades en proceso. Si el resultado es negativo se toma cero. Es una ayuda editable. Los costos de compra se registran en Gastos.
-- Gimnasio. En Socios se registran pagos simulados y entradas. Renovar pase mantiene visitas, compras y pagos. Un plan vigente se extiende a partir del vencimiento. Un pase vencido se reactiva hoy. Tienda permite asociar productos a un pase y dejar un saldo que se liquida en Cuentas.
+- Gimnasio. En Socios se registran pagos simulados y entradas. Renovar pase mantiene visitas, compras y pagos. Un plan vigente se extiende a partir del vencimiento. Un pase vencido se reactiva hoy. Agregar compra abre la cuenta del socio. Tienda también permite vender a visitantes sin registrar un ingreso. Los abonos y la liquidación se realizan en Deudas.
 - Barbería. Elige fecha, barbero, hora y servicio. Para reservar basta el nombre. Teléfono y correo son opcionales. Los tres profesionales de demostración tienen turnos de 45 minutos dentro de las franjas predefinidas para los próximos 30 días, incluido hoy. El servidor evita dos citas simultáneas con el mismo profesional. Las citas anteriores se asignan a Fernando Mendoza. Se puede cancelar, registrar inasistencia a partir de la hora, pasar a silla y finalizar. La cita aparece como ingreso en caja y en ventas al finalizarse. El modo libre ofrece una vista previa del correo. Para habilitar Enviar confirmación en perfiles privados, configurar RESEND_API_KEY y BOOKING_FROM con un remitente verificado en Resend y redesplegar. Verificar con un destinatario de prueba autorizado. El envío es manual y usa la cita como clave de idempotencia.
 - Comida rápida. En Disponibilidad, cada casilla controla un plato o bebida en Mesas y en la carta pública. El modo Pantalla completa oculta la navegación, se sale con el botón o Escape. Al desmarcar un producto se guarda la fecha de Colombia en unavailableOn. Al día siguiente vuelve a la venta. Para una pausa indefinida, editar en Carta. Los productos nuevos están disponibles de inmediato. La gaseosa de ejemplo se añade al final en sesiones antiguas, conservando las posiciones del historial. Los movimientos antiguos permanecen en JSONB sin afectar ventas. El límite por pedido es 99 por producto.
 - En dos dispositivos con el mismo enlace privado, abrir Mesas en uno y Cocina en otro. Confirmar el pedido lo envía a la cocina. La cola se actualiza cada cinco segundos y resalta esperas de quince minutos.
 - Ropa. Escribir nombre y talla por separado. El catálogo combina ambos en una referencia con inventario propio. Usar la misma categoría para agrupar las tallas de una prenda.
-- Discoteca. El turno de puerta comienza a las 06:00 de Colombia y cambia al día siguiente a esa misma hora. La fecha de pago se conserva para caja. La lista y la validación de entradas distinguen turnos. Para las boletas anteriores sin turno guardado se usa la fecha original.
+- Discoteca. Las nuevas demos empiezan sin cover. El selector en Ingreso cambia las siguientes entradas y conserva los pagos anteriores. Las sesiones antiguas mantienen el cover hasta desactivarlo. En Bar, elige la cuenta para repetir la última ronda. El turno de puerta comienza a las 06:00 de Colombia y cambia al día siguiente a esa misma hora. La fecha de pago se conserva para caja. La lista y la validación de entradas distinguen turnos. Para las boletas anteriores sin turno guardado se usa la fecha original.
 - POST y GET en src/app/api/trial/route.ts. Perfil por navegador mediante cookie HttpOnly con token aleatorio. Neon guarda su SHA-256, vencimiento, revisión y estado JSONB por negocio. Las escrituras comparan revisión para evitar sobrescribir otra pestaña. Un conflicto requiere recargar.
 - Vencimiento fijo de 48 horas y límites por perfil de 60 referencias, 500 movimientos ordinarios (se permite terminar tandas abiertas), 150 tandas, 250 entradas de insumos, 30 renovaciones por pase, 200 ventas y 150 registros de servicios o ingresos, incluidos los ejemplos. Al alcanzar el límite se bloquean nuevas altas. El usuario puede cerrar sesión y volver a entrar con su enlace. El acceso caduca aunque la limpieza física siga pendiente.
 - En PowerShell, npm run dev usa Neon por defecto. Para pruebas aisladas, definir $env:DEMO_MEMORY='1' antes de npm run dev. Los datos en memoria se pierden al reiniciar y esta opción sólo funciona en desarrollo. Volver a Neon con Remove-Item Env:DEMO_MEMORY y reiniciar.
@@ -146,8 +153,8 @@ Las seis demos incluyen tablero de siete días, filtro por referencia, ranking y
 El botón del ojo abre una vista de prueba dentro del mismo panel y conserva el menú de administración. El botón Volver al panel regresa a la sección anterior. Esta vista es para demostraciones en pantalla. No da de alta un rol ni sirve para compartir acceso restringido. Compartir solo el enlace de carta con clientes que deban ver exclusivamente el menú.
 
 - Barbería guarda las reservas de la vista de cliente en la agenda de esa sesión.
-- Panadería y comida rápida muestran el carrito, los datos de entrega y el borrador de WhatsApp.
-- Ropa, gimnasio y discoteca permiten elegir y revisar prendas, planes y entradas antes de acudir a caja. No realizan pagos ni registran ventas automáticas.
+- Panadería, ropa y comida rápida muestran el carrito, los datos de entrega y el borrador de WhatsApp.
+- Gimnasio y discoteca permiten revisar planes, entradas y productos antes de acudir a caja. No realizan pagos ni registran ventas automáticas.
 - El historial de ventas se filtra por fecha y texto e integra servicios cobrados, planes y entradas cuando corresponde. Incluye ventas a crédito por su valor de venta. Los abonos cuentan en caja en la fecha efectiva de pago.
 
 ### Hoy y cierre de caja
@@ -158,10 +165,11 @@ El servidor vuelve a calcular el balance al guardar y conserva hasta 50 cierres 
 
 ### Carta para el cliente
 
-1. En Panadería → Catálogo o Comida rápida → Carta, pulsar **Habilitar enlace** y después **Abrir menú** o **Copiar enlace**. Para compartirlo fuera del equipo, usar el sitio una vez desplegado.
-2. En comida rápida se pueden definir el nombre del punto y el WhatsApp en la demo o en un acceso privado. Usa solo un número que pueda mostrarse públicamente. Un celular colombiano de diez dígitos que empiece por 3 recibe automáticamente el indicativo 57. En panadería, el número fijo requiere el perfil privado. Al omitir el teléfono el cliente selecciona el contacto al abrir WhatsApp. El enlace se desactiva manualmente o al vencer la sesión. La carta pública de comida rápida se actualiza cada 15 segundos mientras está visible y se vuelve a consultar al revisar y antes de abrir WhatsApp.
-3. El cliente arma el carrito y elige recogida o domicilio. El envío queda por confirmar. Al revisar se vuelven a consultar precios y disponibilidad. Nombre, dirección e indicaciones se usan en el borrador del navegador. El cliente pulsa el enlace para abrir WhatsApp y confirma allí el envío.
-4. El mensaje requiere confirmación del negocio. Registrar el pedido aceptado en Mostrador o Mesas para afectar caja, existencias y, en comida rápida, cocina. Compartir demo abre un espacio de prueba separado. El enlace de administración da acceso al perfil y debe mantenerse privado.
+1. En Ropa → Catálogo, Panadería → Catálogo o Comida rápida → Carta, pulsar **Habilitar enlace** y después **Abrir tienda**, **Abrir menú** o **Copiar enlace**. Para compartirlo fuera del equipo, usar el sitio una vez desplegado.
+2. En ropa y comida rápida se pueden definir el nombre del punto y el WhatsApp en la demo o en un acceso privado. Usa solo un número que pueda mostrarse públicamente. Un celular colombiano de diez dígitos que empiece por 3 recibe automáticamente el indicativo 57. En panadería, el número fijo requiere el perfil privado. Al omitir el teléfono el cliente selecciona el contacto al abrir WhatsApp. El enlace se desactiva manualmente o al vencer la sesión. La carta pública de comida rápida se actualiza cada 15 segundos mientras está visible y se vuelve a consultar al revisar y antes de abrir WhatsApp.
+3. El cliente elige productos, tallas si corresponde, recogida o domicilio y escribe sus datos de prueba. En ropa y comida rápida, Continuar por WhatsApp genera un número de solicitud, valida los precios y guarda los detalles antes de abrir el chat. Hasta 100 solicitudes por sesión. Se conservan el nombre, la dirección y las indicaciones en la sesión temporal. Usa datos ficticios.
+4. La apertura del chat no garantiza el envío. Localiza la referencia en WhatsApp dentro del panel y comprueba que coincide con el mensaje recibido. Puedes descartar la solicitud, cobrarla o dejarla por cobrar. Al confirmar, el servidor vuelve a validar los productos y registra la venta una sola vez. En ropa se descuenta la talla y en comida rápida se envía la comanda a cocina. Una solicitud pendiente no reserva stock. En panadería el borrador sigue siendo local y el pedido aceptado se registra en Mostrador.
+5. Compartir demo abre un espacio de prueba separado. El enlace de administración da acceso al perfil y debe mantenerse privado.
 
 ### Referencias de diseño y operación
 
@@ -169,6 +177,7 @@ Se estudiaron las capturas de paneles y navegación y el recorrido del menú de 
 
 - [shadcn-admin](https://github.com/satnaing/shadcn-admin) y [Tremor Dashboard](https://github.com/tremorlabs/template-dashboard-oss) para jerarquía del tablero y navegación.
 - [Cybake](https://cybake.com/bakery-software/in-store-bakery/production-planning/) y [ERPNext](https://docs.frappe.io/erpnext/scrap-management) para el plan de producción por tandas y el desperdicio.
+- [Toast](https://pos.toasttab.com/restaurant-pos/bar-pos) para cuentas de bar, [Gymdesk](https://docs.gymdesk.com/en/help/docs/pos) para ventas sin membresía y [Shopify](https://help.shopify.com/en/manual/fulfillment/managing-orders/create-orders) para pedidos pendientes.
 - [Comanda](https://github.com/Softsoto/comanda) para la carta y la revisión antes de WhatsApp.
 - [Shopify](https://help.shopify.com/en/manual/products/variants), [Fresha](https://www.fresha.com/en-GB/help-center/knowledge-base/calendar/101226-mark-appointments-as-no-shows), [Gymdesk](https://docs.gymdesk.com/en/help/docs/member-settings) y [Eventbrite](https://www.eventbrite.com/features/check-in-app/) para variantes, inasistencias, membresías e ingreso.
 - Las imágenes nuevas de la galería y de productos de muestra se sirven desde public. [Origen de las fotos](FOTOS.md).

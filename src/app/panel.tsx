@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { type Business, type Trial, type Entry, onMenu, orderLimit, colombiaTime, clubNight, nightOf, day, hasShop, inventory, orders, servicePayments, balance, payments } from "@/trial";
+import { type Business, type Trial, type Entry, onMenu, orderLimit, colombiaTime, clubNight, nightOf, day, hasShop, inventory, orders, servicePayments, balance, payments, openAccounts } from "@/trial";
 import { Booking, Customer, CloseDay } from "./views";
 import { Availability } from "./availability";
 import { Bakery } from "./bakery";
@@ -10,6 +10,8 @@ import { Activity, Glyph, MainChart, Mix, links } from "./insights";
 import "./panel.css";
 import "./studio.css";
 import "./food.css";
+import { Appearance, look } from "./appearance";
+import "./design.css";
 
 type Props = {
   trial: Trial;
@@ -26,8 +28,8 @@ const sections = {
   gimnasio: ["Socios", "Tienda", "Cuentas"],
   barberia: ["Agenda", "Tienda", "Ventas"],
   panaderia: ["Mostrador", "Producción", "Pedidos"],
-  "comida-rapida": ["Mesas", "Cocina", "Historial"],
-  ropa: ["Caja", "Ventas"],
+  "comida-rapida": ["Mesas", "Cocina", "Historial","WhatsApp"],
+  ropa: ["Caja", "Ventas","WhatsApp"],
   discoteca: ["Ingreso", "Bar", "Ventas"]
 };
 
@@ -56,7 +58,11 @@ export default function Panel(props: Props) {
   const list = sections[b.id];
   const shop = hasShop(b.id);
   const tabs = ["Tablero", ...list, ...(b.id==="comida-rapida"?["Disponibilidad","Carta"]:["Inventario","Catálogo"]), "Deudas", "Gastos","Cierre de caja"];
-  function open(name: string) {
+  const [target,setTarget]=useState("");
+  const design=look(b.id,trial.style);
+  const pending=trial.requests?.filter(r=>r.status==="Por confirmar").length??0;
+  function open(name: string, selected="") {
+    setTarget(selected);
     setMessage("");
     expand(false);
     showCustomer(false);
@@ -69,11 +75,11 @@ export default function Panel(props: Props) {
     if (ok) setMessage(notice);
     return ok;
   }
-  const ctx = {...props,items,save,open};
+  const ctx = {...props,items,save,open,target};
   const direct=b.id==="comida-rapida"?["Tablero","Mesas","Cocina","Carta"]:tabs.slice(0,4);
   const button=(name:string)=><button key={name} title={name} aria-label={name} aria-pressed={!customer && name===tab} onClick={()=>open(name)}>
-    <Glyph name={links[name]}/><span>{name}</span></button>;
-  return <div className={"operations"+(collapsed?" compact":"")}>
+    <Glyph name={links[name]}/><span>{name}{name==="WhatsApp"&&pending>0?" · "+pending:""}</span></button>;
+  return <div data-layout={design.layout} data-color={design.color} className={"operations"+(collapsed?" compact":"")}>
     <aside className="sections" aria-label="Secciones">
       <div className="navHeading"><small>Operación</small><button aria-label={collapsed?"Ampliar menú":"Contraer menú"} onClick={()=>collapse(!collapsed)}><Glyph name="panel"/></button></div>
       {tabs.map(button)}
@@ -85,6 +91,7 @@ export default function Panel(props: Props) {
     </div>
     <div className="viewSwitch">
       <span>{customer?"Vista del cliente":"Administración"}</span>
+      <Appearance ctx={ctx} design={design}/>
       <button type="button" className="soft" aria-pressed={customer} onClick={()=>{
         showCustomer(!customer);expand(false);setMessage("");window.scrollTo(0,0);
       }}><Glyph name="eye"/>{customer?"Volver al panel":"Ver como cliente"}</button>
@@ -93,6 +100,7 @@ export default function Panel(props: Props) {
     {!customer && tab!=="Tablero" && tab!=="Disponibilidad" && <div className="sectionTitle"><h2>{tab}</h2><button className="soft" onClick={()=>open("Tablero")}><Glyph name="home"/>Tablero</button></div>}
     {message && <p role="status" className="notice">{message}</p>}
     {customer ? <Customer ctx={ctx}/> :
+      tab==="WhatsApp" ? <Inbox {...ctx}/> :
       tab==="Cierre de caja" ? <CloseDay ctx={ctx}/> :
       tab === "Tablero" ? <Dashboard {...ctx} /> :
       tab === "Producción" ? <Bakery {...ctx}/> :
@@ -110,7 +118,8 @@ export default function Panel(props: Props) {
 }
 export type Context = Props & {
   items: Stock;
-  open: (name:string) => void;
+  target:string;
+  open: (name:string, selected?:string) => void;
   save: (input:Record<string,unknown>, notice:string) => Promise<boolean>;
 };
 
@@ -147,20 +156,21 @@ function Dashboard(ctx: Context) {
   const queue = rows.filter(r => r.status !== "Entregado").reverse();
   const members = rows.filter(r => r.date >= today).sort((a,b) => a.date.localeCompare(b.date));
   const visits = rows.flatMap(r => r.attendance ?? []).filter(within);
-  const guests = services.filter(r => r.status === "Ingresó");
+  const free=b.id==="discoteca" && trial.cover===false;
+  const guests = rows.filter(r => r.status === "Ingresó" && within(r.checkedIn??r.date));
   const booked = rows.filter(r => r.status === "Reservada").sort((a,b) => (a.date+a.slot).localeCompare(b.date+b.slot));
   const serviceRanking = b.items.map(([label]) => ({label,units:services.filter(s => s.detail === label).length})).sort((a,b) => b.units-a.units);
   const byService = b.id === "barberia" || b.id === "gimnasio" || b.id === "discoteca";
-  const top = byService ? serviceRanking : ranking;
+  const top = byService && !free ? serviceRanking : ranking;
   const stats = {
     barberia:[["Servicios terminados",services.length],["Cobrado",money(income)],["Gastos",money(spent)],["Caja neta",money(income-spent)]],
     gimnasio:[["Pases vigentes hoy",members.length],["Entradas",visits.length],["Pagos de planes",money(sum(services))],["Saldo actual",money(due)]],
     panaderia:[["Ventas",money(sum(sales))],["Unidades vendidas",units],["En producción",pending],["Por reponer hoy",low.filter(i=>i.available<=i.minimum).length]],
     "comida-rapida":[["Pedidos",sales.length],["Venta promedio",money(Math.round(sum(sales)/(sales.length||1)))],["Hasta la entrega",completed.length ? Math.round(prepTime/completed.length/60000)+" min" : "Sin entregas"],["Saldo pendiente",money(due)]],
     ropa:[["Ventas",money(sum(sales))],["Prendas vendidas",units],["En tienda ahora",items.reduce((n,i)=>n+i.available,0)],["Saldo pendiente",money(due)]],
-    discoteca:[["Boletas emitidas",services.length],["Ingresos a sala",guests.length],["Taquilla",money(sum(services))],["Ventas del bar",money(sum(sales))]]
+    discoteca:free?[["Ingresos a sala",guests.length],["Consumos",units],["Ventas del bar",money(sum(sales))],["Saldo pendiente",money(due)]]:[["Boletas emitidas",services.length],["Ingresos a sala",guests.length],["Taquilla",money(sum(services))],["Ventas del bar",money(sum(sales))]]
   }[b.id];
-  const primary = sections[b.id][0];
+  const primary = free?"Bar":sections[b.id][0];
   const series = Array.from({length:period},(_,i) => {
     const date = day(i+1-period);
     const amount = totalAmount(transactions.filter(p=>p.date===date)) + sum(services.filter(r=>r.paidOn===date));
@@ -173,14 +183,14 @@ function Dashboard(ctx: Context) {
     barberia:{title:"Próximas citas",tab:"Agenda",list:booked.map(r=>[r.customer,r.detail+" · "+(r.barber??"Fernando Mendoza"),labelDay(r.date)+" · "+r.slot])},
     gimnasio:{title:"Próximos vencimientos",tab:"Socios",list:members.map(r=>[r.customer,r.detail,r.date===today?"Hoy":labelDay(r.date)])},
     discoteca:{title:"En lista de ingreso",tab:"Ingreso",list:rows.filter(r=>r.status==="En lista"&&nightOf(r)===clubNight()).map(r=>[r.customer,r.detail,money(r.price)])},
-    "comida-rapida":{title:"Comandas activas",tab:"Cocina",list:queue.map(r=>[r.customer,r.note || r.detail,r.status])},
+    "comida-rapida":{title:"Comandas activas",tab:"Cocina",list:queue.map(r=>[who(r),r.note || r.detail,r.status])},
     ropa:{title:"Tallas con menos stock",tab:"Inventario",list:low.map(i=>[i.label,i.category,i.available+" uds."])},
     panaderia:{title:"Menor disponibilidad",tab:"Inventario",list:low.map(i=>[i.label,i.pending ? i.pending+" en proceso" : "Mínimo "+i.minimum,i.available+" uds."])}
   }[b.id];
-  const rankTitle = {barberia:"Servicios realizados",gimnasio:"Planes vendidos",discoteca:"Boletas por zona",panaderia:"Más vendidos","comida-rapida":"Platos más pedidos",ropa:"Prendas y tallas más vendidas"}[b.id];
+  const rankTitle = {barberia:"Servicios realizados",gimnasio:"Planes vendidos",discoteca:free?"Favoritos del bar":"Boletas por zona",panaderia:"Más vendidos","comida-rapida":"Platos más pedidos",ropa:"Prendas y tallas más vendidas"}[b.id];
   return <>
     <div className="dashHead">
-      <div><h2>{titles[b.id]}</h2><small>{labelDay(start)}{period>1 && " — "+labelDay(today)} · COP</small></div>
+      <div><h2>{free?"Bar y entrada libre":titles[b.id]}</h2><small>{labelDay(start)}{period>1 && " — "+labelDay(today)} · COP</small></div>
       <div className="period">{periodLabels.map(n=><button key={n} aria-pressed={period===n} onClick={()=>{setPeriod(n)}}>{n===1?"Hoy":n+" días"}</button>)}</div>
       <button onClick={()=>open(primary)}>{b.id==="barberia" ? "Agendar cita" : "Abrir "+primary.toLowerCase()} ↗</button>
     </div>
@@ -189,10 +199,13 @@ function Dashboard(ctx: Context) {
       <button onClick={()=>open("Cierre de caja")}>Cerrar caja</button>
     </div>}
     <div className="metrics">{stats.map(([label,value],i)=><div key={label}><small><Glyph name={["trend","box","clock","wallet"][i]}/>{label}</small><strong>{value}</strong></div>)}</div>
+    {b.id==="gimnasio"&&<div className="foodLinks"><button className="soft" onClick={()=>open("Tienda")}>Venta sin ingreso ↗</button><button className="soft" onClick={()=>open("Deudas")}>Cuentas de consumo ↗</button></div>}
+    {b.id==="ropa"&&<div className="foodLinks"><button className="soft" onClick={()=>open("Catálogo")}>Configurar tienda y WhatsApp ↗</button></div>}
     {b.id==="comida-rapida" && <div className="foodLinks">
       <button className="soft" onClick={()=>open("Disponibilidad")}><Glyph name="check"/>Disponibilidad · {items.filter(i=>onMenu(i)).length} en carta</button>
       <button className="soft" onClick={()=>open("Carta")}><Glyph name="menu"/>Menú para clientes ↗</button>
     </div>}
+    {["comida-rapida","ropa"].includes(b.id)&&<button className="soft inboxJump" onClick={()=>open("WhatsApp")}>WhatsApp · {trial.requests?.filter(r=>r.status==="Por confirmar").length||0} por confirmar ↗</button>}
     <div className="insights">
       <section className="box cash">
         <div className="between"><h2>{selected<0?"Flujo de caja":"Unidades vendidas"}</h2>
@@ -212,7 +225,7 @@ function Dashboard(ctx: Context) {
         {!panels.list.length && <p>Todo al día.</p>}
       </section>
       <section className="box summary"><h2>Resumen de caja</h2>
-        {byService && <div className="row"><span>{b.id==="barberia"?"Servicios":b.id==="discoteca"?"Boletas":"Planes"}</span><strong>{money(sum(services))}</strong></div>}
+        {byService && (!free||services.length>0) && <div className="row"><span>{b.id==="barberia"?"Servicios":b.id==="discoteca"?"Boletas":"Planes"}</span><strong>{money(sum(services))}</strong></div>}
         <div className="row"><span>Cobros de productos</span><strong>{money(totalAmount(transactions))}</strong></div>
         <div className="row"><span>Gastos registrados</span><strong>{money(spent)}</strong></div>
         <div className="row"><strong>Caja neta</strong><strong>{money(income-spent)}</strong></div>
@@ -243,24 +256,65 @@ function Expenses({trial,busy,save}:Context) {
   </div>;
 }
 
-function Debts({trial,busy,save}:Context) {
-  const [search,setSearch] = useState("");
-  const all=orders(trial);
-  const debts=all.map((r,index)=>({r,index})).filter(({r})=>balance(r)>0);
-  const filtered=debts.filter(({r})=>r.customer.toLowerCase().includes(search.toLowerCase()));
+function tabFor(id:Business["id"]){
+  return sections[id][hasShop(id)?1:0];
+}
+function who(r:{customer:string;table?:string;reference?:string}){
+  return [r.reference,r.table&&r.customer!=="Mesa "+r.table?"Mesa "+r.table:null,r.customer].filter(Boolean).join(" · ");
+}
+function Debts({trial,busy,save,open,business:b,target}:Context) {
+  const [search,setSearch]=useState("");
+  const debts=openAccounts(trial);
+  const filtered=debts.filter(a=>who(a).toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>Number(b.id===target)-Number(a.id===target));
   return <section className="box">
-    <div className="between"><h2>Por cobrar · {money(totalDue(all))}</h2><small>{debts.length} cuentas pendientes</small></div>
-    <input aria-label="Filtrar deudas" placeholder="Buscar cliente" value={search} onChange={e=>setSearch(e.target.value)} />
-    {filtered.map(({r,index})=><article key={r.created+"-"+index+"-"+balance(r)}>
-      <div className="between"><strong>{r.customer} · {r.note || r.date}</strong><strong className="low">{money(balance(r))}</strong></div>
-      <p>{r.detail}</p><small>Total {money(r.price)} · Abonado {money(r.price-balance(r))}</small>
-      {payments(r).map((p,i)=><small key={i}>{p.date} · {money(p.amount)}</small>)}
-      <form className="payment" onSubmit={async event=>{await save({...values(event),action:"payment",index},"Abono registrado.")}}>
-        <label>Abono en COP<input name="amount" type="number" min="1" max={balance(r)} defaultValue={balance(r)} required /></label>
-        <button disabled={busy}>Registrar abono</button>
-      </form>
+    <div className="between"><h2>Por cobrar · {money(totalDue(orders(trial)))}</h2><small>{debts.length} cuentas abiertas</small></div>
+    <input aria-label="Filtrar deudas" placeholder={b.id==="comida-rapida"?"Buscar cliente o mesa":"Buscar cliente"} value={search} onChange={e=>setSearch(e.target.value)} />
+    {filtered.map(a=><article className="openBill" key={a.id+"-"+a.due}>
+      <div className="between"><strong>{who(a)}</strong><strong className="low">{money(a.due)}</strong></div>
+      <small>Total {money(a.total)} · Abonado {money(a.total-a.due)}</small>
+      <details open={target===a.id}><summary>Ver consumos y pagos · {a.sales.length}</summary>
+        {a.sales.map((r,i)=><div key={i} className="row"><div>{r.detail}<small>{[r.date,r.reference,r.note].filter(Boolean).join(" · ")}</small>
+          {payments(r).map((p,j)=><small key={j}>Pago {p.date} · {money(p.amount)}</small>)}</div><strong>{money(r.price)}</strong></div>)}
+      </details>
+      <div className="actions">
+        <button className="soft" onClick={()=>open(tabFor(b.id),a.id)}>+ Agregar consumo</button>
+        <button disabled={busy} onClick={()=>save({action:"payAccount",account:a.id,amount:a.due},"Cuenta pagada.")}>Cobrar {money(a.due)}</button>
+      </div>
+      <details><summary>Registrar abono</summary><form className="payment" onSubmit={async event=>{await save({...values(event),action:"payAccount",account:a.id},"Abono registrado.")}}>
+        <label>Abono en COP<input name="amount" type="number" min="1" max={a.due} required /></label>
+        <button disabled={busy}>Guardar abono</button>
+      </form></details>
     </article>)}
     {!filtered.length && <p>{debts.length ? "Sin coincidencias." : "Todas las cuentas están al día."}</p>}
+  </section>;
+}
+
+function Inbox({trial,business,busy,save}:Context){
+  const [past,setPast]=useState(false);
+  const [search,setSearch]=useState("");
+  const list=(trial.requests??[]).filter(r=>(r.status!=="Por confirmar")===past && (r.number+" "+r.customer).toLowerCase().includes(search.toLowerCase()));
+  const food=business.id==="comida-rapida";
+  return <section className="box">
+    <div className="choices">{["Por confirmar","Historial"].map((label,i)=><button key={label} aria-pressed={past===!!i} onClick={()=>setPast(!!i)}>{label}</button>)}</div>
+    <p>Al abrir WhatsApp el cliente deja una solicitud. Confirma el número en el chat antes de {food?"enviar a cocina":"descontar las prendas del inventario"}.</p>
+    <input type="search" aria-label="Buscar pedido" placeholder="Número o cliente" value={search} onChange={e=>setSearch(e.target.value)}/>
+    {list.map(r=>{
+      function resolve(result:string){
+        return save({action:"resolveRequest",number:r.number,result},r.number+(result==="cancel"?" descartado.":food?" enviado a cocina.":" confirmado."));
+      }
+      return <article key={r.number}>
+        <div className="between"><strong>{r.number} · {r.customer}</strong><strong>{money(r.price)}</strong></div>
+        <small>{new Date(r.created).toLocaleString("es-CO",{timeZone:"America/Bogota"})} · {r.status}</small>
+        {r.lines.map(l=><div className="row" key={l.index}><span>{l.qty} × {l.label}</span>{money(l.price*l.qty)}</div>)}
+        <p>{[r.delivery,r.address,r.note].filter(Boolean).join(" · ")}</p>
+        {!past&&<div className="actions">
+          <button disabled={busy} onClick={()=>resolve("sale")}>{food?"Cobrar y enviar a cocina":"Confirmar y cobrar"}</button>
+          <button disabled={busy} className="soft" onClick={()=>resolve("credit")}>{food?"Enviar a cocina sin cobrar":"Dejar por cobrar"}</button>
+          <button disabled={busy} className="soft" onClick={()=>{if(confirm("¿Descartar "+r.number+"?"))void resolve("cancel")}}>Descartar</button>
+        </div>}
+      </article>
+    })}
+    {!list.length&&<p>Sin solicitudes en esta vista.</p>}
   </section>;
 }
 
@@ -294,7 +348,7 @@ function Catalog(ctx: Context) {
   const current=items[index];
   const variant=b.id==="ropa"?current?.label.split(" · "):undefined;
   const food=b.id==="comida-rapida";
-  return <>{(food||b.id==="panaderia") && <Sharing {...ctx}/>}
+  return <>{(food||b.id==="panaderia"||b.id==="ropa") && <Sharing {...ctx}/>}
   <div className="columns">
     <section className="box">
       <div className="between"><h2>{food ? "Carta de la casa" : "Catálogo"}</h2>
@@ -375,20 +429,58 @@ function Warehouse({items,trial,busy,save}: Context) {
 }
 
 
-function Register({items,trial,business:b,busy,save,open}: Context) {
+function Register({items,trial,business:b,busy,save,open,target}: Context) {
   const [cart,setCart] = useState<number[]>([]);
   const receipt=useRef<HTMLFormElement>(null);
-  const [member,setMember] = useState("");
+  const accounts=openAccounts(trial);
+  const [table,setTable]=useState("");
+  const [mode,select]=useState(target.startsWith("person:")?"new":target||"cash");
+  const account=accounts.find(a=>a.id===mode);
+  const [member,setMember] = useState(target.startsWith("person:")?target.slice(7):"");
+  const people=hasShop(b.id)?trial.records[b.id].filter(r=>r.id&&!["Cancelada","No asistió"].includes(r.status)&&(b.id!=="discoteca"||nightOf(r)===clubNight())):[];
+  const headline={gimnasio:"Tienda del gimnasio",barberia:"Productos de cuidado",discoteca:"Bebidas del bar",panaderia:"Vitrina",ropa:"Prendas por talla","comida-rapida":"Carta de hoy"}[b.id];
+  const stale=!account&&!["cash","new"].includes(mode);
   const food = b.id === "comida-rapida";
   const {visible,controls} = useProducts(items.filter(i=>food?onMenu(i):!i.hidden));
   const chosen = items.filter(i => cart[i.index]);
   const total = chosen.reduce((n,i) => n + i.price*cart[i.index],0);
-  const blocked=food && chosen.some(i=>!onMenu(i));
+  const last=account?.sales[0].cart;
+  const repeatable=last?.every((qty,i)=>!qty||(items[i]&&!items[i].hidden&&qty+(cart[i]||0)<=items[i].available));
+  const blocked=stale||chosen.some(i=>food?!onMenu(i):i.hidden||cart[i.index]>i.available);
   function adjust(index:number,delta:number) {
     setCart(old => items.map(i => (old[i.index] || 0) + (index === i.index ? delta : 0)));
   }
-  return <div className="columns">
-    <section className="box">{food?<div className="between"><h2>Carta de hoy</h2><button className="soft" onClick={()=>open("Disponibilidad")}>Disponibilidad ↗</button></div>:<h2>Productos</h2>}{controls}
+  return <>
+    {food&&<div className="tableStrip" aria-label="Mesas">
+      {Array.from({length:6},(_,i)=>String(i+1)).map(n=>{
+        const current=accounts.find(a=>a.table===n);
+        return <button className="soft" key={n} aria-pressed={current?mode===current.id:mode==="new"&&table===n} onClick={()=>{
+          select(current?.id??"new");setTable(n);
+        }}><strong>Mesa {n}</strong><small>{current?money(current.due):"+ Abrir"}</small></button>
+      })}
+    </div>}
+    <div className="accountPicker">
+      <label>{food?"Mesa o cliente":"Cobro"}<select value={mode} onChange={e=>{select(e.target.value);setMember("");setTable("")}}>
+        <option value="cash">{b.id==="gimnasio"?"Venta directa · Sin ingreso":"Cobrar ahora"}</option>
+        <option value="new">{food?"Abrir mesa o cuenta":"Abrir cuenta"}</option>
+        {stale&&<option value={mode}>Cuenta cerrada</option>}
+        {accounts.map(a=><option key={a.id} value={a.id}>{who(a)} · {money(a.due)} · {a.sales.at(-1)?.detail.slice(0,24)}</option>)}
+      </select></label>
+      <div className="quickTabs">{accounts.slice(0,6).map(a=><button key={a.id} className="soft" aria-pressed={mode===a.id} onClick={()=>{select(a.id);setMember("")}}>{who(a)}<small>{money(a.due)}</small></button>)}</div>
+      <button className="soft" onClick={()=>open("Deudas",account?.id)}>Por cobrar · {accounts.length} ↗</button>
+    </div>
+    <div className="columns">
+    <section className="box">{food?<div className="between"><h2>Carta de hoy</h2><button className="soft" onClick={()=>open("Disponibilidad")}>Disponibilidad ↗</button></div>:<h2>{headline}</h2>}{controls}
+      {b.id==="discoteca"&&account&&last&&<button className="soft repeatRound" disabled={busy||!repeatable} onClick={()=>setCart(items.map(i=>(cart[i.index]||0)+(last[i.index]||0)))}>
+        Repetir ronda · {account.sales[0].detail}
+      </button>}
+      {b.id==="ropa" ? <div className="variantRack">{[...new Set(visible.map(i=>i.label.split(" · ")[0]))].map(name=>{
+        const variants=visible.filter(i=>i.label.split(" · ")[0]===name);
+        return <article key={name}><ProductPhoto item={variants[0]} business={b.id}/><div>
+          <strong>{name}</strong><div className="sizes">{variants.map(i=><button key={i.index} className="soft" aria-label={"Agregar "+i.label} disabled={busy||(cart[i.index]||0)>=i.available}
+            onClick={()=>adjust(i.index,1)}>{i.label.split(" · ")[1]||"Única"} · {money(i.price)}<small>{i.available-(cart[i.index]||0)} libres</small></button>)}</div>
+        </div></article>;
+      })}</div>:<div className="registerItems">
       {visible.map(i => <div className="row addItem" key={i.index}>
         <ProductPhoto item={i} business={b.id}/>
         <div><strong>{i.label}</strong>{food && <small>{i.description}</small>}<small>{money(i.price)}{!food && " · "+i.available+" disponibles"}</small></div>
@@ -398,42 +490,54 @@ function Register({items,trial,business:b,busy,save,open}: Context) {
           <button aria-label={"Agregar " + i.label} disabled={(cart[i.index] || 0) >= (food?orderLimit:i.available) || busy} onClick={() => adjust(i.index,1)}>+</button>
         </div>
       </div>)}
+      </div>}
       {!visible.length && <p>Sin coincidencias.</p>}
     </section>
     {!!total && <button className="jump" onClick={()=>receipt.current?.scrollIntoView({block:"start"})}>Revisar cuenta · {money(total)} →</button>}
     <form ref={receipt} className="box receipt" onSubmit={async event => {
       const form = event.currentTarget;
       const input = values(event);
-      const ok = await save({...input,member,action:"sale",cart:items.map(i => cart[i.index] || 0)},
-        food ? "Pedido enviado a cocina." : input.credit ? "Compra cargada a la cuenta." : "Venta registrada.");
+      const ok = await save({...input,customer:input.customer||(!input.table&&mode==="cash"?"Mostrador":""),member,credit:mode!=="cash",account:account?.id,action:"sale",cart:items.map(i => cart[i.index] || 0)},
+        food ? "Pedido enviado a cocina." : mode!=="cash" ? "Compra cargada a la cuenta." : "Venta registrada.");
       if (ok) {
         form.reset();
         setCart([]);
-        setMember("");
+        setMember("");setTable("");select("cash");
       }
     }}>
-      <h2>{food ? "Cuenta de la mesa" : "Resumen de venta"}</h2>
-      {b.id === "gimnasio" && <label>Cuenta<select value={member} onChange={e => setMember(e.target.value)}>
-        <option value="">Venta directa</option>
-        {trial.records.gimnasio.map(r => r.id && <option key={r.id} value={r.id}>{r.customer} · {r.detail} · {r.date}</option>)}
-      </select></label>}
-      {!member &&
-        <label>{food ? "¿Para quién es?" : "Cliente"}<input name="customer" required maxLength={48} defaultValue={food ? "" : "Mostrador"} /></label>}
-      {food && <label>Mesa e indicaciones<input required name="note" maxLength={48} placeholder="Mesa 4 · Sin cebolla" /></label>}
-      <label><input type="checkbox" name="credit" /> {member ? "Cargar a la cuenta del socio" : "Dejar pendiente de cobro"}</label>
+      <h2>{account?who(account):mode==="new"?"Nueva cuenta":food?"Nueva comanda":"Resumen de venta"}</h2>
+      {account?<><div className="row"><span>Saldo anterior</span><strong>{money(account.due)}</strong></div>
+        <small>{account.sales.length} consumos · {account.sales[0].detail}</small></>:stale?<p>Elige otra cuenta para continuar.</p>:<>
+        {people.length>0&&<label>{b.id==="gimnasio"?"Socio":b.id==="barberia"?"Cliente de la agenda":"Invitado del turno"}
+          <select value={member} onChange={e=>{
+            const id=e.target.value;
+            const match=accounts.find(a=>a.member===id);
+            if(match&&mode==="new"){select(match.id);setMember("")}else setMember(id);
+          }}>
+            <option value="">Sin vincular</option>
+            {people.map(r=><option key={r.id} value={r.id}>{r.customer} · {r.detail} · {r.date}</option>)}
+          </select></label>}
+        {food&&<label>Mesa<input name="table" value={table} onChange={e=>setTable(e.target.value)} maxLength={12} placeholder="Ej. 4 o Terraza"/></label>}
+        {!member&&<label>Cliente<input name="customer" required={!food&&mode==="new"} maxLength={48} placeholder={food?"Nombre o solo la mesa":mode==="new"?"Nombre de la cuenta":"Mostrador"}/></label>}
+      </>}
+      {food && <label>Indicaciones para cocina<input name="note" maxLength={48} placeholder="Ej. Sin cebolla"/></label>}
       {!chosen.length && <p>Usa + para agregar productos.</p>}
       {chosen.map(i => <div className="row" key={i.index}><span>{cart[i.index]} × {i.label}</span>
-        {food&&!onMenu(i)?<button type="button" className="low" onClick={()=>adjust(i.index,-cart[i.index])}>Agotado · Quitar</button>:money(cart[i.index]*i.price)}</div>)}
+        {(food?!onMenu(i):i.hidden||cart[i.index]>i.available)?<button type="button" className="low" onClick={()=>adjust(i.index,-cart[i.index])}>Agotado · Quitar</button>:<>{money(cart[i.index]*i.price)}{b.id==="ropa"&&<button type="button" aria-label={"Quitar "+i.label} className="soft" onClick={()=>adjust(i.index,-1)}>−</button>}</>}</div>)}
       <div className="row"><strong>Total COP</strong><h2>{money(total)}</h2></div>
-      <button disabled={busy || !total || blocked}>{food ? "Confirmar y enviar a cocina" : "Registrar venta"}</button>
+      {account&&<div className="row"><strong>Nuevo saldo</strong><strong>{money(account.due+total)}</strong></div>}
+      <button disabled={busy || !total || blocked}>{food ? (mode==="cash"?"Cobrar":"Anotar")+" y enviar a cocina" : account?"Sumar a la cuenta":mode==="new"?"Abrir cuenta":"Registrar venta"}</button>
+      {account&&<button type="button" className="soft" onClick={()=>open("Deudas",account.id)}>Abonar o cerrar cuenta ↗</button>}
       {food && <button type="button" className="soft" onClick={() => open("Cocina")}>Ver cocina</button>}
     </form>
-  </div>;
+  </div></>;
 }
 
 function Services(ctx:Context) {
+  const [plan,setPlan]=useState(1);
   const {business:b,trial,save,busy,preview}=ctx;
   const gym = b.id === "gimnasio";
+  const free=b.id==="discoteca" && trial.cover===false;
   const barber = b.id === "barberia";
   const rows = trial.records[b.id];
   const [date,setDate] = useState(day());
@@ -460,23 +564,26 @@ function Services(ctx:Context) {
   return <div className="columns">
     {barber?<Booking ctx={ctx} date={date} setDate={setDate}/>:<form className="box" onSubmit={async event => {
       const form = event.currentTarget;
-      if (await save({...values(event),action:"add",date},gym ? "Pago registrado y pase activo." : "Entrada emitida.")) {
+      if (await save({...values(event),action:"add",date},gym ? "Pago registrado y pase activo." : free?"Invitado en lista.":"Entrada emitida.")) {
         form.reset();
         setSearch("");setScope("");
       }
     }}>
-      <h2>{gym ? "Pase o membresía" : "Emitir entrada"}</h2>
+      <h2>{gym ? "Pase o membresía" : free?"Lista de invitados":"Emitir entrada"}</h2>
+      {gym?<div className="gymActions"><button type="button" className="soft" onClick={()=>ctx.open("Tienda")}>Venta sin ingreso ↗</button><button type="button" className="soft" onClick={()=>{setScope("Vigentes");document.getElementById("findMember")?.focus()}}>Registrar visita ↓</button></div>:<div className="choices">{[false,true].map(cover=><button key={String(cover)} type="button" disabled={busy} aria-pressed={cover!==free} onClick={()=>save({action:"cover",cover},cover?"Cover activado.":"Entrada libre activada.")}>{cover?"Con cover":"Sin cover"}</button>)}</div>}
       <label>Nombre<input name="customer" required maxLength={48} /></label>
-      <label>{gym ? "Plan" : "Entrada"}
+      {gym?<><div className="planCards">{b.items.map(([name,amount],i)=><button key={name} type="button" className="soft" aria-pressed={i===plan} onClick={()=>setPlan(i)}>
+        <span>{name}<small>{[1,30,90][i]} {i===0?"día":"días"}</small></span><strong>{money(amount)}</strong></button>)}</div>
+        <input name="item" type="hidden" value={plan}/></>:<label hidden={free}>Entrada
         <select name="item">{b.items.map(([name,amount],i) => <option value={i} key={name}>{name} · {money(amount)}</option>)}</select>
-      </label>
-      <button disabled={busy}>{gym ? "Registrar pago y activar" : "Emitir entrada"}</button>
+      </label>}
+      <button disabled={busy}>{gym ? "Registrar pago y activar" : free?"Agregar a la lista":"Emitir entrada"}</button>
     </form>}
     <section className="box">
       <h2>{gym ? "Socios" : barber ? "Agenda" : "Invitados"} · {visible.length}</h2>
       <div className="choices">{["",...groups].map(g=><button key={g} aria-pressed={scope===g} onClick={()=>setScope(g)}>{g||"Todos"}</button>)}</div>
       {!gym&&!barber && <small>Turno del {clubNight()} hasta las 6 a. m. del día siguiente.</small>}
-      <input aria-label="Buscar por nombre" placeholder={barber?"Buscar cliente o barbero":"Buscar por nombre"} value={search} onChange={e => setSearch(e.target.value)} />
+      <input id="findMember" aria-label="Buscar por nombre" placeholder={barber?"Buscar cliente o barbero":"Buscar por nombre"} value={search} onChange={e => setSearch(e.target.value)} />
       {visible.map(({row:r,index}) => {
         const charges = gym && r.id ? trial.sales.filter(s => s.member === r.id) : [];
         return <article key={r.id ?? index}>
@@ -504,6 +611,7 @@ function Services(ctx:Context) {
             <details><summary>Vista previa del correo</summary><p>Hola, {r.customer}. Tu cita con {r.barber??"Fernando Mendoza"} quedó reservada para el {r.date} a las {r.slot} (Colombia). {r.detail} · 45 minutos.</p></details> :
             <button disabled={busy} onClick={() => save({action:"notify",index},"Confirmación aceptada por el servicio de correo.")}>Enviar confirmación</button>)}
           <div className="actions">
+            {r.id&&!["Cancelada","No asistió"].includes(r.status)&&(gym||barber||nightOf(r)===clubNight())&&<button className="soft" onClick={()=>ctx.open(tabFor(b.id),openAccounts(trial).find(a=>a.member===r.id)?.id??"person:"+r.id)}>{gym?"Agregar compra":barber?"Agregar producto":"Abrir bar"} ↗</button>}
             {actions[r.status] && (gym||barber||nightOf(r)===clubNight()) && <button disabled={busy || (gym && r.date < day())} onClick={() => save({action:"advance",index},"Registro actualizado.")}>{actions[r.status]}</button>}
             {r.status==="Reservada" && r.date+(r.slot??"")<=day()+colombiaTime() && <button className="soft" disabled={busy} onClick={()=>save({action:"absent",index},"Inasistencia registrada.")}>No asistió</button>}
             {r.status === "Reservada" && <button className="soft" disabled={busy} onClick={() => save({action:"cancel",index},"Cita cancelada.")}>Cancelar cita</button>}
@@ -524,11 +632,11 @@ function History({trial,busy,save,business}: Context) {
   const rows = orders(trial);
   const history=[...rows.map((r,index)=>({r,index,kind:"Productos"})),...paid.map(r=>({r,index:-1,kind:"Servicios"}))]
     .filter(({kind,r})=>(!scope||scope===kind) && (!date||r.date===date) &&
-      (r.customer+" "+r.detail).toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>b.r.date.localeCompare(a.r.date));
+      (who(r)+" "+r.detail).toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>b.r.date.localeCompare(a.r.date));
   const pending = rows.filter(r => balance(r)>0);
   return <section className="box">
     <h2>Historial de ventas · {history.length}</h2>
-    {shop&&<div className="choices">{["","Productos","Servicios"].map(k=><button key={k} aria-pressed={scope===k} onClick={()=>filter(k)}>{!k?"Todo":k==="Productos"?k:business.id==="gimnasio"?"Planes":business.id==="discoteca"?"Boletas":"Cortes y servicios"}</button>)}</div>}
+    {shop&&(business.id!=="discoteca"||trial.cover!==false||paid.length>0)&&<div className="choices">{["","Productos","Servicios"].map(k=><button key={k} aria-pressed={scope===k} onClick={()=>filter(k)}>{!k?"Todo":k==="Productos"?k:business.id==="gimnasio"?"Planes":business.id==="discoteca"?"Boletas":"Cortes y servicios"}</button>)}</div>}
     {pending.length > 0 && <p>Saldo pendiente de todas las ventas · {money(totalDue(pending))}</p>}
     <div className="historySearch">
       <input aria-label="Buscar ventas" placeholder="Cliente, producto o servicio" value={search} onChange={e => setSearch(e.target.value)} />
@@ -539,7 +647,7 @@ function History({trial,busy,save,business}: Context) {
     {!history.length && <p>No hay ventas con estos filtros.</p>}
     {history.map(({r,index},i) =>
       <article key={i}>
-        <strong>{r.customer} · {money(r.price)}</strong>
+        <strong>{who(r)} · {money(r.price)}</strong>
         <p>{r.detail}</p>
         <small>{r.date} · {r.status} {r.note}</small>
         <small>{balance(r) ? "Por cobrar "+money(balance(r)) : "Pago completo"}</small>
@@ -567,7 +675,7 @@ function Kitchen({trial,save,busy,preview}: Context) {
           {group.map(({row:r,index}) => {
             const seconds = Math.max(0,Math.floor((now-(r.created ?? now))/1000));
             return <article key={index}>
-              <div className="row"><strong>{r.customer}</strong>
+              <div className="row"><strong>{who(r)}</strong>
                 {r.created && <b className={seconds >= 900 ? "low" : "soft"}>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</b>}
               </div>
               <strong>{r.note}</strong>
